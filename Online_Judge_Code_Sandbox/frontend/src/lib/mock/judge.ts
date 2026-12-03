@@ -1,0 +1,193 @@
+import type { AcmParticipant, Contest, Submission } from "../types";
+
+export const SUBMISSIONS: Submission[] = [
+  {
+    id: "784512",
+    problemId: "P001",
+    problemTitle: "Tổng hai số",
+    userName: "Nguyễn Văn An",
+    language: "cpp20",
+    verdict: "AC",
+    timeMs: 80,
+    memoryKb: 9420,
+    submittedAt: "2026-12-01T13:02:00+07:00",
+    totalTests: 12,
+    sourceCode: "// unordered_map solution — O(N)\n#include <bits/stdc++.h>\nusing namespace std;\nint main(){ /* ... */ }",
+  },
+  {
+    id: "784498",
+    problemId: "P001",
+    problemTitle: "Tổng hai số",
+    userName: "Nguyễn Văn An",
+    language: "cpp20",
+    verdict: "TLE",
+    timeMs: 1000,
+    memoryKb: 9110,
+    submittedAt: "2026-12-01T12:55:00+07:00",
+    failedAt: 10,
+    totalTests: 12,
+    sourceCode: "// O(N^2) brute force\n#include <bits/stdc++.h>\nusing namespace std;\nint main(){ /* ... */ }",
+  },
+  {
+    id: "784301",
+    problemId: "P002",
+    problemTitle: "Đường đi ngắn nhất",
+    contestId: "icpc-mock-2026",
+    userName: "Nguyễn Văn An",
+    language: "python311",
+    verdict: "WA",
+    timeMs: 410,
+    memoryKb: 31700,
+    submittedAt: "2026-12-01T11:40:00+07:00",
+    failedAt: 7,
+    totalTests: 22,
+    sourceCode: "import heapq\n# Dijkstra ...",
+  },
+  {
+    id: "783950",
+    problemId: "P004",
+    problemTitle: "Cây khung nhỏ nhất",
+    userName: "Nguyễn Văn An",
+    language: "java17",
+    verdict: "RE",
+    timeMs: 120,
+    memoryKb: 45100,
+    submittedAt: "2026-12-01T10:12:00+07:00",
+    failedAt: 3,
+    totalTests: 18,
+    runtimeLog:
+      'Exception in thread "main" java.lang.ArrayIndexOutOfBoundsException: Index 100001 out of bounds for length 100001\n    at Main.find(Main.java:21)\n    at Main.main(Main.java:48)',
+    sourceCode: "public class Main { /* DSU ... */ }",
+  },
+  {
+    id: "783911",
+    problemId: "P004",
+    problemTitle: "Cây khung nhỏ nhất",
+    userName: "Nguyễn Văn An",
+    language: "cpp20",
+    verdict: "CE",
+    submittedAt: "2026-12-01T10:05:00+07:00",
+    totalTests: 18,
+    compileLog:
+      "main.cpp: In function 'int main()':\nmain.cpp:14:5: error: expected ';' before 'return'\n   14 |     return 0\n      |     ^~~~~~",
+    sourceCode: "int main() {\n    // ...\n    return 0\n}",
+  },
+  {
+    id: "783420",
+    problemId: "P005",
+    problemTitle: "Đếm số nguyên tố",
+    userName: "Nguyễn Văn An",
+    language: "cpp20",
+    verdict: "MLE",
+    timeMs: 240,
+    memoryKb: 131072,
+    submittedAt: "2026-11-30T21:18:00+07:00",
+    failedAt: 9,
+    totalTests: 10,
+    sourceCode: "// vector<long long> sieve(1e8) -> MLE",
+  },
+  {
+    id: "783401",
+    problemId: "P005",
+    problemTitle: "Đếm số nguyên tố",
+    userName: "Nguyễn Văn An",
+    language: "cpp20",
+    verdict: "AC",
+    timeMs: 95,
+    memoryKb: 12800,
+    submittedAt: "2026-11-30T21:30:00+07:00",
+    totalTests: 10,
+    sourceCode: "// bitset sieve",
+  },
+];
+
+export const CONTESTS: Contest[] = [
+  {
+    id: "icpc-mock-2026",
+    title: "ICPC Mock Contest 2026",
+    scoringType: "ACM_ICPC",
+    status: "FROZEN",
+    startsAt: "2026-12-01T08:00:00+07:00",
+    durationMinutes: 180,
+    freezeMinutes: 60,
+    participants: 248,
+    problemIds: ["P001", "P002", "P004"],
+    proctoring: true,
+    codePlayback: false,
+    description: "Kỳ thi thử chuẩn ACM-ICPC cho sinh viên toàn trường. Đóng băng bảng xếp hạng 60 phút cuối.",
+  },
+  {
+    id: "final-it3011",
+    title: "Thi cuối kỳ CTDL & Giải thuật — IT3011",
+    scoringType: "IOI",
+    status: "SCHEDULED",
+    startsAt: "2026-12-15T08:00:00+07:00",
+    durationMinutes: 120,
+    freezeMinutes: 0,
+    participants: 312,
+    problemIds: ["P002", "P003", "P006", "P007"],
+    proctoring: true,
+    codePlayback: false,
+    description: "Thi học phần lớp K68. Chấm điểm theo subtask, bật giám sát phòng thi.",
+  },
+  {
+    id: "fpt-backend-12",
+    title: "Vòng test tuyển dụng Backend — đợt 12",
+    scoringType: "ACM_ICPC",
+    status: "DRAFT",
+    startsAt: "2026-12-20T09:00:00+07:00",
+    durationMinutes: 90,
+    freezeMinutes: 0,
+    participants: 0,
+    problemIds: ["P001", "P008"],
+    proctoring: true,
+    codePlayback: true,
+    description: "Bài test đầu vào cho ứng viên Backend Developer. Bật Code Playback để nhà tuyển dụng xem lại.",
+  },
+  {
+    id: "olympic-week-3",
+    title: "Olympic Tin học — Tuần 3",
+    scoringType: "IOI",
+    status: "FINALIZED",
+    startsAt: "2026-11-24T19:00:00+07:00",
+    durationMinutes: 150,
+    freezeMinutes: 30,
+    participants: 412,
+    problemIds: ["P003", "P006"],
+    proctoring: false,
+    codePlayback: false,
+    description: "Vòng luyện tập hàng tuần của đội tuyển. Đã công bố kết quả chính thức.",
+  },
+];
+
+export function getContest(id: string) {
+  return CONTESTS.find((c) => c.id === id);
+}
+
+/** Dữ liệu ICPC Mock: freeze tại phút 120 / 180 */
+export const ACM_PROBLEM_LABELS = ["A", "B", "C"] as const;
+export const ACM_FREEZE_MINUTE = 120;
+
+export const ACM_PARTICIPANTS: AcmParticipant[] = [
+  { userId: "u_an", name: "Nguyễn Văn An", attempts: { A: [[15, "AC"]], B: [[40, "WA"], [50, "TLE"], [60, "AC"]], C: [[135, "AC"]] } },
+  { userId: "u_binh", name: "Trần Thị Bình", attempts: { A: [[30, "AC"]], B: [[95, "AC"]], C: [[150, "WA"]] } },
+  { userId: "u_chi", name: "Lê Minh Chi", attempts: { A: [[20, "WA"], [45, "AC"]], B: [[100, "WA"]], C: [[110, "AC"]] } },
+  { userId: "u_dung", name: "Phạm Đức Dũng", attempts: { A: [[12, "AC"]], B: [[70, "RE"], [88, "AC"]], C: [[125, "AC"]] } },
+  { userId: "u_em", name: "Hoàng Gia Em", attempts: { A: [[55, "AC"]], B: [], C: [[90, "CE"], [118, "WA"]] } },
+  { userId: "u_giang", name: "Vũ Hương Giang", attempts: { A: [[25, "AC"]], B: [[130, "AC"]], C: [] } },
+  { userId: "u_hai", name: "Bùi Văn Hải", attempts: { A: [[8, "WA"], [33, "AC"]], B: [], C: [] } },
+];
+
+/** IOI: điểm từng subtask qua các lần nộp của một thí sinh (ví dụ Lê Minh Chi) */
+export const IOI_EXAMPLE = {
+  participant: "Lê Minh Chi",
+  subtasks: [
+    { id: 1, constraint: "N ≤ 100", points: 20 },
+    { id: 2, constraint: "N ≤ 5.000", points: 30 },
+    { id: 3, constraint: "N ≤ 10⁵", points: 50 },
+  ],
+  attempts: [
+    { label: "Lần 1 — thuật toán O(N²)", scores: [20, 30, 0], notes: ["", "", "TLE"] },
+    { label: "Lần 2 — O(N log N) nhưng bug biên nhỏ", scores: [0, 30, 50], notes: ["WA", "", ""] },
+  ],
+};
