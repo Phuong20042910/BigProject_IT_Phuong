@@ -1,0 +1,41 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+enum ProblemStatus {
+  DRAFT
+  PUBLISHED
+}
+enum TestVisibility {
+  SAMPLE
+  HIDDEN
+}
+model Problem {
+  id String @id @default(uuid())
+  title String
+  statement String
+  inputDescription String
+  outputDescription String
+  constraints String
+  timeLimitMs Int
+  memoryLimitMb Int
+  allowedLanguages String[]
+  status ProblemStatus @default(DRAFT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  testCases TestCase[]
+}
+model TestCase {
+  id String @id @default(uuid())
+  problemId String
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  input String
+  output String
+  explanation String?
+  visibility TestVisibility
+  createdAt DateTime @default(now())
+  @@index([problemId])
+}
