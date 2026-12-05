@@ -1,23 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
   CalendarClock,
+  CheckCircle2,
   Clock,
   Cpu,
   Film,
   HardDrive,
   Medal,
+  RefreshCw,
   Scale,
   ShieldCheck,
   Snowflake,
   Terminal,
+  UserCheck,
   Users,
   Workflow,
+  X,
 } from "lucide-react";
 import {
   ContestLifecycleStepper,
@@ -31,7 +35,7 @@ import {
 } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Callout, Table } from "@/components/ui/misc";
+import { Callout, Progress, Table } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { useApp } from "@/context/app-context";
 import { getProblem } from "@/lib/mock/problems";
@@ -40,11 +44,37 @@ import { CONTEST_LIFECYCLE, type Contest, type ContestStatus } from "@/lib/types
 import { cn, formatNumber } from "@/lib/utils";
 
 export function ContestDetail({ contest }: { contest: Contest }) {
-  const { role } = useApp();
+  const { role, tenant } = useApp();
   const { toast } = useToast();
   const [liveStatus, setLiveStatus] = useState<ContestStatus>(contest.status);
+  const [rejudgeOpen, setRejudgeOpen] = useState(false);
+  const [rejudgeReason, setRejudgeReason] = useState("Cập nhật bộ test case #4 và tái chấm toàn kỳ thi");
+  const [rejudging, setRejudging] = useState(false);
+  const [rejudgeProgress, setRejudgeProgress] = useState(0);
+  const rejudgeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const canManage = role === "PS" || role === "TA" || role === "PR" || role === "ALL";
+  const regKey = `cj.contest.reg:${tenant.slug}:${contest.id}`;
+
+  const registered = useSyncExternalStore(
+    (onStoreChange) => {
+      window.addEventListener("storage", onStoreChange);
+      window.addEventListener("cj-contest-reg", onStoreChange);
+      return () => {
+        window.removeEventListener("storage", onStoreChange);
+        window.removeEventListener("cj-contest-reg", onStoreChange);
+      };
+    },
+    () => localStorage.getItem(regKey) === "1",
+    () => false,
+  );
+
+  useEffect(() => {
+    return () => {
+      if (rejudgeTimerRef.current) clearInterval(rejudgeTimerRef.current);
+    };
+  }, []);
+
   const firstProblemId = contest.problemIds[0] ?? "P001";
   const problems = contest.problemIds
     .map((pid, index) => {
@@ -65,6 +95,44 @@ export function ContestDetail({ contest }: { contest: Contest }) {
       description: LIFECYCLE_META[next].description,
       tone: next === "FROZEN" ? "warning" : "info",
     });
+  }
+
+  function handleRegisterContest() {
+    localStorage.setItem(regKey, "1");
+    window.dispatchEvent(new Event("cj-contest-reg"));
+    toast({
+      title: "Đăng ký tham gia thành công",
+      description: `Bạn đã được ghi nhận vào danh sách thí sinh của ${contest.title}.`,
+      tone: "success",
+    });
+  }
+
+  function handleConfirmBulkRejudge(e: React.FormEvent) {
+    e.preventDefault();
+    if (rejudging) return;
+    setRejudgeOpen(false);
+    setRejudging(true);
+    setRejudgeProgress(10);
+    setLiveStatus("SYSTEM_REJUDGE");
+
+    if (rejudgeTimerRef.current) clearInterval(rejudgeTimerRef.current);
+    rejudgeTimerRef.current = setInterval(() => {
+      setRejudgeProgress((prev) => {
+        if (prev >= 100) {
+          if (rejudgeTimerRef.current) clearInterval(rejudgeTimerRef.current);
+          rejudgeTimerRef.current = null;
+          setRejudging(false);
+          setLiveStatus("FINALIZED");
+          toast({
+            title: "Hoàn tất Bulk Re-judge & Tính lại BXH",
+            description: `Đã tái chấm toàn bộ bài nộp hợp lệ (${rejudgeReason}) và ghi Audit Log.`,
+            tone: "success",
+          });
+          return 100;
+        }
+        return prev + 18;
+      });
+    }, 350);
   }
 
   return (
@@ -121,13 +189,44 @@ export function ContestDetail({ contest }: { contest: Contest }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
+              {liveStatus === "SCHEDULED" && (
+                <Button
+                  variant={registered ? "outline" : "primary"}
+                  size="lg"
+                  disabled={registered}
+                  onClick={handleRegisterContest}
+                >
+                  {registered ? (
+                    <>
+                      <CheckCircle2 className="size-4 text-success" />
+                      Đã đăng ký thi
+                    </>
+                  ) : (
+                    <>
+                      <UserCheck className="size-4" />
+                      Đăng ký tham gia
+                    </>
+                  )}
+                </Button>
+              )}
+              {canManage && (
+                <Button
+                  variant="outline"
+                  size="lg"
+                  disabled={rejudging}
+                  onClick={() => setRejudgeOpen(true)}
+                >
+                  <RefreshCw className={cn("size-4", rejudging && "animate-spin")} />
+                  {rejudging ? `Đang Re-judge (${rejudgeProgress}%)` : "Bulk Re-judge"}
+                </Button>
+              )}
               <Link href={`/contests/${contest.id}/scoreboard`}>
                 <Button variant="secondary" size="lg">
                   <Medal className="size-4 text-warning" />
                   Mở Bảng xếp hạng
                 </Button>
               </Link>
-              <Link href={`/problems/${firstProblemId}`}>
+              <Link href={`/problems/${firstProblemId}?contestId=${contest.id}`}>
                 <Button variant="primary" size="lg">
                   <Terminal className="size-4" />
                   Vào IDE làm bài
@@ -341,7 +440,7 @@ export function ContestDetail({ contest }: { contest: Contest }) {
                 </td>
                 <td>
                   <Link
-                    href={`/problems/${problem.id}`}
+                    href={`/problems/${problem.id}?contestId=${contest.id}`}
                     className="font-medium text-fg transition-colors hover:text-primary"
                   >
                     {problem.title}
@@ -397,7 +496,7 @@ export function ContestDetail({ contest }: { contest: Contest }) {
                   )}
                 </td>
                 <td className="text-right">
-                  <Link href={`/problems/${problem.id}`}>
+                  <Link href={`/problems/${problem.id}?contestId=${contest.id}`}>
                     <Button size="sm" variant="secondary">
                       <Terminal className="size-3.5" />
                       Làm bài {label}
@@ -409,6 +508,63 @@ export function ContestDetail({ contest }: { contest: Contest }) {
           </tbody>
         </Table>
       </Card>
+
+      {rejudging && (
+        <Card className="border-warning/40 bg-warning/8">
+          <CardBody className="space-y-2 p-4">
+            <div className="flex items-center justify-between text-xs font-medium">
+              <span>Đang chạy hàng đợi Bulk Re-judge (Redis/BullMQ → Contest Engine)...</span>
+              <span className="font-mono">{Math.min(rejudgeProgress, 100)}%</span>
+            </div>
+            <Progress value={Math.min(rejudgeProgress, 100)} tone="warning" />
+          </CardBody>
+        </Card>
+      )}
+
+      {rejudgeOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm animate-fade-in">
+          <Card className="w-full max-w-md border-line-strong animate-pop-in">
+            <CardHeader
+              icon={<RefreshCw className="text-warning" />}
+              title="Xác nhận Tái chấm hàng loạt (Bulk Re-judge)"
+              description="Đưa toàn bộ bài nộp hợp lệ của kỳ thi vào hàng đợi chấm lại và tính lại ContestScore."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setRejudgeOpen(false)}
+                  className="rounded-lg p-1 text-muted hover:bg-elevated hover:text-fg"
+                >
+                  <X className="size-4" />
+                </button>
+              }
+            />
+            <form onSubmit={handleConfirmBulkRejudge}>
+              <CardBody className="space-y-4">
+                <Callout tone="warning" title="Ảnh hưởng bảng xếp hạng">
+                  Thao tác này chuyển kỳ thi sang pha <b>SYSTEM_REJUDGE</b>, có thể thay đổi thứ hạng và sẽ được ghi nhận vào <b>Audit Log</b>.
+                </Callout>
+                <div>
+                  <label className="label">Lý do tái chấm (Audit Log)</label>
+                  <input
+                    className="input"
+                    value={rejudgeReason}
+                    onChange={(e) => setRejudgeReason(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" variant="ghost" onClick={() => setRejudgeOpen(false)}>
+                    Hủy
+                  </Button>
+                  <Button type="submit" variant="primary">
+                    Xác nhận Re-judge
+                  </Button>
+                </div>
+              </CardBody>
+            </form>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
