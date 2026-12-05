@@ -25,6 +25,19 @@ flowchart LR
     F --> G[Công bố kết quả]
 ```
 
+### Tổng hợp 8 luồng chính của hệ thống (Đề tài 07)
+
+| Nhóm | Luồng | Mục chi tiết trong tài liệu |
+| :--- | :--- | :--- |
+| **Nhóm A — Luồng lõi** *(Core Online Judge & Contest)* | **Luồng 1:** Nhận diện Tổ chức (Tenant), Xác thực & Phân quyền | Mục 2 |
+| | **Luồng 2:** Soạn đề, Kiểm chuẩn & Công bố đề *(Problem Authoring Flow)* | Mục 4 |
+| | **Luồng 3:** Chạy thử mã nguồn — `Run Code` *(Dry-Run Flow)* | Mục 3.1 – 3.2 |
+| | **Luồng 4:** Nộp bài chính thức & Chấm trong Docker Sandbox — `Submit & Judge` *(Trái tim hệ thống)* | Mục 3.3 & Mục 7 |
+| | **Luồng 5:** Tổ chức Kỳ thi, Tính điểm, Đóng băng & Công bố *(Contest Engine Flow)* | Mục 5 |
+| **Nhóm B — Luồng vận hành & mở rộng** *(Enterprise Features)* | **Luồng 6:** Sửa Test Case lỗi & Tái chấm hàng loạt *(Bulk Re-judge Flow)* | Mục 8 |
+| | **Luồng 7:** Giám sát phòng thi & Quét đạo văn mã nguồn *(Anti-Cheat Flow)* | Mục 6.1 & Mục 9 |
+| | **Luồng 8:** Hỗ trợ AI Tutor & Hồ sơ Năng lực Ứng viên *(AI & B2B Analytics Flow)* | Mục 3.4 & Mục 10 |
+
 ## 2. Truy cập và phân quyền
 
 **Vai trò:** tất cả người dùng. **Điều kiện:** có tài khoản và quyền phù hợp theo chính sách hệ thống.
@@ -168,7 +181,64 @@ Verdict thường gặp: `AC` đúng, `WA` sai kết quả, `TLE` quá thời gi
 
 **Cần chốt:** giới hạn retry, chống xử lý trùng, cách chấm lại và cập nhật bảng điểm, cách phân biệt lỗi hạ tầng với lỗi chương trình, cũng như cơ chế cách ly thực tế.
 
-## 8. Thứ tự xây dựng đề xuất
+## 8. Sửa Test Case lỗi & Tái chấm hàng loạt — Bulk Re-judge (Luồng 6)
+
+**Vai trò:** người ra đề, quản trị tổ chức/nền tảng. **Điều kiện:** phát hiện test case sai dữ liệu, sai đáp án mẫu hoặc lỗi checker làm ảnh hưởng đến kết quả các bài đã nộp.
+
+1. Người ra đề/Quản trị tải lại bộ test case hoặc checker đã sửa cho bài toán tương ứng.
+2. Kích hoạt lệnh **Bulk Re-judge** (cho một bài toán hoặc toàn bộ kỳ thi).
+3. Backend tìm toàn bộ các submission bị ảnh hưởng và đẩy lại vào hàng đợi Redis/BullMQ với **độ ưu tiên thấp (`LOW`)** để không làm nghẽn bài nộp trực tiếp của thí sinh đang thi (`HIGH`).
+4. Judge Worker chấm lại từng submission theo bộ test mới và ghi nhận kết quả cập nhật.
+5. Nếu thuộc kỳ thi, Contest Engine tự động tính lại điểm, penalty (ACM-ICPC) hoặc điểm subtask (IOI) và cập nhật lại bảng xếp hạng.
+6. Hệ thống ghi nhận audit log (ai kích hoạt, lý do, số lượng bài thay đổi verdict/thứ hạng) và thông báo khi hoàn tất.
+
+**Cần chốt:** có cho phép re-judge sau khi kỳ thi đã `FINALIZED` không, lưu lịch sử verdict cũ/mới thế nào và giới hạn số job re-judge chạy đồng thời.
+
+## 9. Giám sát phòng thi & Quét đạo văn mã nguồn — Anti-Cheat (Luồng 7)
+
+Luồng chống gian lận gồm 2 pha tách biệt theo thời điểm:
+
+### 9.1. Giám sát phòng thi thời gian thực (Proctoring Telemetry — trong lúc thi)
+
+**Vai trò:** thí sinh (nguồn sự kiện), giám thị (`Proctor`).
+
+1. Khi kỳ thi bật Proctoring, trình duyệt thí sinh ghi nhận các sự kiện bất thường: rời tab/mất focus (`TAB_SWITCH`, `WINDOW_BLUR`), dán đoạn code lớn bất thường từ clipboard ngoài (`LARGE_PASTE`), hoặc gửi thông tin IP/Device Fingerprint.
+2. Client gửi sự kiện về Backend theo batch hoặc thời gian thực; Backend cộng dồn **Risk Score** và phát hiện trùng lặp IP/thiết bị giữa nhiều tài khoản đang thi đồng thời.
+3. Khi vượt ngưỡng cảnh báo, Backend đẩy thông báo qua WebSocket lên Dashboard của giám thị kèm timeline vi phạm và đoạn code vừa dán (nếu có).
+4. Giám thị xem xét và thực hiện hành động: gửi tin nhắn cảnh cáo trực tiếp tới màn hình thí sinh, đánh dấu theo dõi, hoặc **hủy kết quả bài thi (`Disqualify`)** kèm lý do lưu audit log.
+
+### 9.2. Quét đạo văn mã nguồn bằng AST (Plagiarism Detection — sau lúc thi)
+
+**Vai trò:** giám thị, hội đồng hoặc quản trị tổ chức.
+
+1. Sau khi kỳ thi kết thúc (hoặc khi được kích hoạt thủ công), hệ thống đẩy tác vụ quét đạo văn chạy nền cho danh sách bài nộp hợp lệ của từng bài toán.
+2. Engine phân tích mã nguồn thành **Cây cú pháp trừu tượng (AST)** (ví dụ qua Tree-sitter), loại bỏ comment/khoảng trắng và chuẩn hóa tên định danh (biến, hàm) để tránh bị qua mặt bằng cách đổi tên biến.
+3. Áp dụng thuật toán **Winnowing (k-gram hashing)** để tính độ tương đồng giữa các cặp bài nộp và sinh **Ma trận tương đồng (Similarity Matrix)**.
+4. Các cặp có độ tương đồng vượt ngưỡng (ví dụ $\ge 85\%$) được gắn cờ đỏ; giám thị mở màn hình so sánh song song 2 bài code (bôi đỏ khối logic trùng khớp) trước khi ra quyết định kỷ luật hoặc bỏ qua (`False Positive`).
+
+**Cần chốt:** danh sách sự kiện được phép thu thập theo chính sách riêng tư, công thức tính Risk Score, ngưỡng cảnh báo đạo văn theo từng ngôn ngữ và quy trình khiếu nại.
+
+## 10. Hỗ trợ AI Tutor & Hồ sơ Năng lực Ứng viên — AI & B2B Analytics (Luồng 8)
+
+### 10.1. AI Tutor theo ngữ cảnh (mở rộng Mục 3.4)
+
+1. Học viên bấm **"Hỏi AI"** khi bài nộp bị `WA`, `TLE`, `MLE`, `RE` hoặc `CE`.
+2. Backend kiểm tra 2 điều kiện bắt buộc:
+   - Bài toán **không** thuộc kỳ thi đang ở trạng thái `RUNNING`/`FROZEN` (nếu đang thi, trả về `403 Forbidden` để chống gian lận).
+   - Tổ chức (Tenant) vẫn còn **quota lượt gọi AI** trong tháng.
+3. Backend tổng hợp ngữ cảnh gồm đề bài, mã nguồn hiện tại và thông tin lỗi (ẩn dữ liệu hidden test), gửi tới dịch vụ LLM kèm chỉ dẫn phong cách *Socratic* (giải thích nguyên nhân lỗi, gợi ý hướng tối ưu, không đưa thẳng code đáp án) và stream phản hồi (SSE) về giao diện.
+
+### 10.2. Hồ sơ Năng lực Ứng viên: Biểu đồ Radar 5 chiều & Code Playback (Tuyển dụng B2B)
+
+**Vai trò:** ứng viên (ghi nhận trong lúc làm bài), quản trị tổ chức / nhà tuyển dụng (xem báo cáo).
+
+1. **Ghi nhận Code Playback:** Trong lúc ứng viên làm bài trên Monaco Editor (khi kỳ thi bật tính năng này), Frontend định kỳ gửi các gói thay đổi mã nguồn (*keystroke deltas* gắn mốc thời gian) về Backend/Object Storage.
+2. **Tổng hợp Biểu đồ Radar 5 chiều:** Sau khi hoàn tất bài thi, hệ thống tổng hợp dữ liệu chấm và hành vi để đánh giá 5 trục năng lực: *Hiệu quả thuật toán (Time Efficiency)*, *Tối ưu bộ nhớ (Memory Efficiency)*, *Tốc độ hoàn thành (Speed)*, *Độ sạch mã nguồn (Code Style)* và *Xử lý biên ngoại lệ (Corner Cases)*.
+3. **Xem lại & Đánh giá:** Nhà tuyển dụng mở hồ sơ ứng viên để xem biểu đồ Radar (có thể đối chiếu với mức trung bình đợt tuyển) và tua phát lại quá trình gõ code như video (kèm các mốc sự kiện Run/Submit và biểu đồ nhịp độ gõ phím) để đánh giá luồng tư duy giải quyết vấn đề.
+
+**Cần chốt:** công thức trọng số của từng trục Radar, thời hạn lưu trữ dữ liệu Code Playback và cơ chế thông báo cho ứng viên trước khi bật ghi nhận.
+
+## 11. Thứ tự xây dựng đề xuất
 
 1. Quản lý đề, test case và quyền truy cập cơ bản.
 2. Luyện tập, tiếp nhận submission và chấm trong sandbox.

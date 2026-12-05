@@ -1,0 +1,319 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   FLASHSTAGE DESIGN SYSTEM — Electric Festival × Super Flash Sale
+   Rich multi-chromatic palette (Festival Neon + Daylight Mall modes)
+   ============================================================================ */
+
+:root {
+  --bg: #0b061a;
+  --bg-secondary: #130b2b;
+  --surface: #170f33;
+  --card: #1d143d;
+  --elevated: #271b50;
+  --line: rgba(167, 139, 250, 0.18);
+  --line-strong: rgba(236, 72, 153, 0.38);
+
+  --fg: #fbfaff;
+  --muted: #b8aed8;
+  --subtle: #8376ab;
+
+  /* Multi-chromatic brand accents */
+  --flame: #ff3b5c;
+  --coral: #ff6b2c;
+  --amber: #ffb800;
+  --violet: #8b5cf6;
+  --magenta: #ec4899;
+  --cyan: #06b6d4;
+  --emerald: #10b981;
+}
+
+html.theme-daylight {
+  --bg: #fff8f4;
+  --bg-secondary: #fff0e8;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --elevated: #fef2ec;
+  --line: rgba(244, 63, 94, 0.15);
+  --line-strong: rgba(236, 72, 153, 0.35);
+
+  --fg: #190d2e;
+  --muted: #584b73;
+  --subtle: #8678a3;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-secondary: var(--bg-secondary);
+  --color-surface: var(--surface);
+  --color-card: var(--card);
+  --color-elevated: var(--elevated);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+
+  --color-flame: var(--flame);
+  --color-coral: var(--coral);
+  --color-amber: var(--amber);
+  --color-violet: var(--violet);
+  --color-magenta: var(--magenta);
+  --color-cyan: var(--cyan);
+  --color-emerald: var(--emerald);
+
+  --font-sans: var(--font-plus-jakarta), system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), monospace;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(255, 59, 92, 0.18), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 85% 5%, rgba(139, 92, 246, 0.22), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 50% 100%, rgba(6, 182, 212, 0.12), transparent 65%);
+  background-attachment: fixed;
+}
+
+html.theme-daylight body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 15% -10%, rgba(255, 107, 44, 0.14), transparent 60%),
+    radial-gradient(ellipse 70% 50% at 85% 5%, rgba(236, 72, 153, 0.12), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 50% 100%, rgba(139, 92, 246, 0.08), transparent 65%);
+}
+
+/* Custom Scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(236, 72, 153, 0.45) transparent;
+}
+
+/* ============================================================================
+   KEYFRAME ANIMATIONS
+   ============================================================================ */
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes shimmer-sweep {
+  0% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+@keyframes barber-stripes {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 28px 0;
+  }
+}
+
+@keyframes float-y {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-10px) rotate(1deg);
+  }
+}
+
+@keyframes float-y-reverse {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(8px) rotate(-1.5deg);
+  }
+}
+
+@keyframes radar-ping {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  80%, 100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes holo-gradient {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes packet-flow {
+  0% {
+    stroke-dashoffset: 48;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes flame-bounce {
+  0%, 100% {
+    transform: scale(1) rotate(-3deg);
+  }
+  50% {
+    transform: scale(1.18) rotate(4deg);
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    transform: translateY(-20px) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(120px) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+/* ============================================================================
+   UTILITY CLASSES FOR FLASH SALE & CONCERT TICKETING
+   ============================================================================ */
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 34s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+.animate-float {
+  animation: float-y 4.5s ease-in-out infinite;
+}
+
+.animate-float-reverse {
+  animation: float-y-reverse 5.2s ease-in-out infinite;
+}
+
+.animate-flame {
+  display: inline-block;
+  animation: flame-bounce 1.1s ease-in-out infinite;
+}
+
+.animate-radar {
+  animation: radar-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.animate-packet {
+  stroke-dasharray: 8 8;
+  animation: packet-flow 0.9s linear infinite;
+}
+
+/* Shimmering CTA & Card Overlay */
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.38),
+    transparent
+  );
+  animation: shimmer-sweep 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Hot Stock Progress Bar with Moving Diagonal Stripes */
+.stock-bar-hot {
+  background-image:
+    linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.22) 25%,
+      transparent 25%,
+      transparent 50%,
+      rgba(255, 255, 255, 0.22) 50%,
+      rgba(255, 255, 255, 0.22) 75%,
+      transparent 75%,
+      transparent
+    ),
+    linear-gradient(90deg, #ff2e55 0%, #ff6b2c 55%, #ffb800 100%);
+  background-size: 28px 28px, 100% 100%;
+  animation: barber-stripes 0.85s linear infinite;
+}
+
+/* Holographic Foil Effect for VIP Tickets */
+.holo-foil {
+  background: linear-gradient(
+    125deg,
+    rgba(255, 59, 92, 0.22) 0%,
+    rgba(255, 184, 0, 0.24) 22%,
+    rgba(16, 185, 129, 0.22) 45%,
+    rgba(6, 182, 212, 0.26) 68%,
+    rgba(236, 72, 153, 0.28) 90%
+  );
+  background-size: 260% 260%;
+  animation: holo-gradient 6s ease infinite;
+}
+
+/* Authentic Perforated Concert Ticket Cutout Notches */
+.ticket-notch-left,
+.ticket-notch-right {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background-color: var(--bg);
+  z-index: 10;
+}
+
+.ticket-notch-left {
+  left: -12px;
+}
+
+.ticket-notch-right {
+  right: -12px;
+}
+
+/* Glassmorphism & Glow Cards */
+.festival-card {
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  backdrop-filter: blur(16px);
+  border: 1px solid var(--line);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.festival-card:hover {
+  border-color: var(--line-strong);
+  box-shadow:
+    0 18px 40px -15px rgba(236, 72, 153, 0.25),
+    0 8px 20px -10px rgba(255, 107, 44, 0.2);
+}
