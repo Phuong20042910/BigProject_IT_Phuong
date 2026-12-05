@@ -63,6 +63,33 @@ export interface FlashDealItem {
   specs: string[];
 }
 
+export type UserRole = "CUSTOMER" | "ORGANIZER_ADMIN" | "GATEKEEPER";
+
+export interface UserSession {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  phoneVerified: boolean;
+  cccdMasked?: string;
+  role: UserRole;
+}
+
+export interface AttendeeInfo {
+  fullName: string;
+  email: string;
+  phone: string;
+  cccd: string;
+}
+
+export interface VatInvoiceInfo {
+  companyName: string;
+  taxCode: string;
+  email: string;
+}
+
+export type TicketCheckInStatus = "UNUSED" | "CHECKED_IN" | "TRANSFERRED";
+
 export type OrderStatus =
   | "PENDING_PAYMENT"
   | "PAID"
@@ -72,6 +99,7 @@ export type OrderStatus =
 export type PaymentMethod = "VNPAY_QR" | "MOMO_WALLET" | "ZALOPAY" | "VISA_CARD";
 
 export interface OrderRecord {
+  customerId?: string;
   id: string;
   idempotencyKey: string;
   itemType: "CONCERT_TICKET" | "FLASH_PRODUCT";
@@ -97,6 +125,14 @@ export interface OrderRecord {
   venue?: string;
   eventDate?: string;
   duplicateAttemptsBlocked: number;
+  attendee?: AttendeeInfo;
+  vatInfo?: VatInvoiceInfo;
+  voucherCode?: string;
+  discountAmount?: number;
+  ticketStatus?: TicketCheckInStatus;
+  checkedInAt?: string;
+  checkedInGate?: string;
+  transferredTo?: string;
 }
 
 export interface OrphanTransaction {

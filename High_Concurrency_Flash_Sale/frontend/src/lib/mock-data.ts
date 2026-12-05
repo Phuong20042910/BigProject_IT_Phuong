@@ -9,57 +9,36 @@ import {
 export const HERO_SLIDES = [
   {
     id: "hero-1",
-    badge: "🔥 ĐANG MỞ BÁN ĐỢT CUỐI · CHỐNG BOT MCAPTCHA",
-    title: "ANH TRAI SAY HI — SUPER ENCORE CONCERT 2026",
+    badge: "Concert nổi bật · Mỹ Đình",
+    title: "Anh Trai Say Hi — Super Encore Concert 2026",
     subtitle:
       "40.000 khán giả tại SVĐ Quốc Gia Mỹ Đình · Sân khấu 360° Hologram & Vòng tay LED đồng bộ nhịp tim. Tối đa 2 vé/định danh.",
-    ctaText: "VÀO SĂN VÉ NGAY",
+    ctaText: "Chọn vé",
     ctaHref: "/events/anh-trai-say-hi-encore",
-    secondaryText: "Xem sơ đồ ghế 3D",
     image:
       "https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?auto=format&fit=crop&w=1200&q=80",
-    gradient: "from-[#ff2e55]/90 via-[#7c3aed]/75 to-[#0b061a]/95",
-    stats: [
-      { label: "Đang săn cùng lúc", value: "28.450 người" },
-      { label: "Tốc độ khóa vé Redis", value: "1.9 ms" },
-      { label: "Vé còn lại", value: "342 / 5.000" },
-    ],
   },
   {
     id: "hero-2",
-    badge: "⚡ MEGA FLASH SALE 12.12 · ZERO OVERSELLING",
-    title: "ĐẠI TIỆC CÔNG NGHỆ NỬA ĐÊM — SĂN DEAL TỚI 70%",
+    badge: "Flash sale 12.12",
+    title: "Ưu đãi công nghệ giảm đến 70%",
     subtitle:
       "1.000 siêu phẩm Apple, PlayStation 5 Pro, Sony XM5 & Sneaker Limited mở khóa đúng 00:00. Giữ giá 10 phút thanh toán an toàn.",
-    ctaText: "CƯỚP DEAL GIỜ VÀNG",
+    ctaText: "Xem khung giờ",
     ctaHref: "/flash-sale",
-    secondaryText: "Xem khung giờ tiếp theo",
     image:
       "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1200&q=80",
-    gradient: "from-[#ff6b2c]/90 via-[#db2777]/75 to-[#0b061a]/95",
-    stats: [
-      { label: "Cam kết tồn kho", value: "Zero Oversell" },
-      { label: "Chống trừ tiền lặp", value: "Idempotent UUID" },
-      { label: "Chịu tải thực tế", value: "15.000 RPS" },
-    ],
   },
   {
     id: "hero-3",
-    badge: "🎆 WORLD EDM FESTIVAL · EARLY BIRD DROP",
-    title: "RAVOLUTION NEON CYBERPUNK FESTIVAL 2026",
+    badge: "Lễ hội EDM · Vé mở bán sớm",
+    title: "Ravolution Neon Cyberpunk Festival 2026",
     subtitle:
       "Đại nhạc hội EDM lớn nhất Đông Nam Á quy tụ Top 10 DJ Mag Thế Giới tại Vạn Phúc City. Săn vé Fanzone & Skybox VIP ngay!",
-    ctaText: "ĐẶT VÉ SỚM -35%",
+    ctaText: "Xem vé mở bán sớm",
     ctaHref: "/events/ravolution-cyber-2026",
-    secondaryText: "Khám phá Line-up",
     image:
       "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80",
-    gradient: "from-[#06b6d4]/85 via-[#8b5cf6]/80 to-[#0b061a]/95",
-    stats: [
-      { label: "Hàng chờ FIFO", value: "500 user/giây" },
-      { label: "Vé E-Ticket", value: "QR Đổi 30s" },
-      { label: "Ưu đãi Early Bird", value: "Giảm 35%" },
-    ],
   },
 ];
 
