@@ -4,12 +4,13 @@ import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { BeforeMount, OnMount } from "@monaco-editor/react";
 import { Code2 } from "lucide-react";
+import { useApp } from "@/context/app-context";
 import { useToast } from "@/components/ui/toast";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full min-h-[340px] w-full flex-col items-center justify-center gap-2 bg-[#0f131c] text-xs text-muted">
+    <div className="flex h-full min-h-[340px] w-full flex-col items-center justify-center gap-2 bg-surface text-xs text-muted">
       <Code2 className="size-5 animate-pulse-soft text-primary" />
       <span>Đang khởi tạo trình soạn thảo Monaco IDE...</span>
     </div>
@@ -24,6 +25,7 @@ export interface IdeCodeEditorProps {
 }
 
 export function IdeCodeEditor({ language, value, onChange, contestMode }: IdeCodeEditorProps) {
+  const { theme } = useApp();
   const { toast } = useToast();
   const contestModeRef = useRef(contestMode);
   const toastRef = useRef(toast);
@@ -84,11 +86,11 @@ export function IdeCodeEditor({ language, value, onChange, contestMode }: IdeCod
   };
 
   return (
-    <div className="h-[370px] w-full overflow-hidden bg-[#0f131c] lg:h-[400px]">
+    <div className="h-[370px] w-full overflow-hidden bg-surface lg:h-[400px]">
       <MonacoEditor
         height="100%"
         language={language}
-        theme="codejudge-dark"
+        theme={theme === "dark" ? "codejudge-dark" : "light"}
         value={value}
         beforeMount={handleBeforeMount}
         onMount={handleMount}

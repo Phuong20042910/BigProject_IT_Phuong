@@ -197,7 +197,7 @@ export function JudgeConsole({
             )}
 
             {execution.kind === "running-sample" && (
-              <div className="flex min-h-[190px] flex-col items-center justify-center gap-2.5 text-center">
+              <div className="flex min-h-[190px] flex-col items-center justify-center gap-2.5 rounded-xl border border-line bg-surface/60 px-4 text-center animate-shimmer">
                 <Loader2 className="size-6 animate-spin text-primary" />
                 <div className="text-sm font-medium text-fg">
                   Đang biên dịch &amp; chạy thử test mẫu trong container cô lập...
@@ -284,7 +284,7 @@ export function JudgeConsole({
               <div className="space-y-3 animate-fade-in">
                 {/* Banner trạng thái: PENDING -> RUNNING -> FINAL VERDICT */}
                 {execution.phase === "PENDING" && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-strong bg-surface px-3.5 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line-strong px-3.5 py-2.5 animate-shimmer">
                     <div className="flex items-center gap-2.5">
                       <VerdictBadge verdict="PENDING" />
                       <span className="font-mono text-xs font-medium text-fg">
@@ -397,6 +397,10 @@ export function JudgeConsole({
                             tc.status === "PENDING" && "border-line bg-surface text-subtle",
                             tc.status === "RUNNING" &&
                               "animate-pulse-soft border-primary bg-primary/15 font-semibold text-primary",
+                            tc.status !== "PENDING" &&
+                              tc.status !== "RUNNING" &&
+                              tc.status !== "SKIPPED" &&
+                              "animate-pop-in",
                             tc.status === "AC" && "border-success/35 bg-success/12 font-semibold text-success",
                             (tc.status === "WA" || tc.status === "RE") &&
                               "border-danger/40 bg-danger/15 font-bold text-danger",

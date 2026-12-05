@@ -1,0 +1,108 @@
+/* =========================================================
+   Enterprise Animations & Keyframes
+   Triết lý: Snappy (120–250ms), Functional, Zero-Distraction
+   ========================================================= */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pulse-soft {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Kết quả từng test case trong Judge Console */
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Toast thông báo (Verdict, Proctoring alert) */
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Skeleton / Thanh chờ chấm bài PENDING */
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+/* Điểm nhấn ô đang mở băng (ICPC Resolver) */
+@keyframes spotlight-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 65%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--warning) 55%, transparent);
+  }
+}
+
+/* Flash nhẹ khi dòng Leaderboard đổi hạng */
+@keyframes row-flash {
+  0% {
+    background-color: color-mix(in srgb, var(--success) 18%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+/* Utility classes dùng trực tiếp ngoài Tailwind */
+.animate-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--surface) 25%,
+    var(--elevated) 50%,
+    var(--surface) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+.animate-spotlight {
+  animation: spotlight-ring 0.9s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-row-flash {
+  animation: row-flash 1s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Chuẩn Accessibility doanh nghiệp: tôn trọng cài đặt giảm chuyển động của OS */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

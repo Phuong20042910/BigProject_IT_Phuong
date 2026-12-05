@@ -21,6 +21,7 @@ import {
   DIFFICULTY_LABEL,
   LANGUAGES,
   VERDICT_LABEL,
+  type Contest,
   type Language,
   type Problem,
   type Submission,
@@ -28,6 +29,7 @@ import {
   type Verdict,
 } from "@/lib/types";
 import { formatHMS } from "@/lib/utils";
+import { APP_ENV } from "@/lib/config/env";
 import { useApp } from "@/context/app-context";
 import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
@@ -57,17 +59,20 @@ type LeftPanelTab = "statement" | "subs" | "ai";
 const SIMULATED_VERDICTS: Verdict[] = ["TLE", "AC", "WA", "RE", "MLE", "CE"];
 const INITIAL_CONTEST_SECONDS = 1 * 3600 + 24 * 60 + 10; // 01:24:10
 
-export function IdeWorkspace({ problem }: { problem: Problem }) {
+export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?: Contest }) {
   const router = useRouter();
-  const { userName } = useApp();
+  const { userName, tenant } = useApp();
   const { toast } = useToast();
 
-  const [mode, setMode] = useState<IdeMode>("practice");
-  const [contestSeconds, setContestSeconds] = useState<number>(INITIAL_CONTEST_SECONDS);
+  const [mode, setMode] = useState<IdeMode>(contest ? "contest" : "practice");
+  const [contestSeconds, setContestSeconds] = useState<number>(
+    contest ? Math.min(INITIAL_CONTEST_SECONDS, contest.durationMinutes * 60) : INITIAL_CONTEST_SECONDS,
+  );
   const [leftTab, setLeftTab] = useState<LeftPanelTab>("statement");
 
   const [language, setLanguage] = useState<Language>("cpp20");
   const [code, setCode] = useState<string>(() => STARTER_CODE.cpp20 ?? "");
+  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [simulatedVerdict, setSimulatedVerdict] = useState<Verdict>(() =>
     problem.myStatus && problem.myStatus !== "TRIED" ? problem.myStatus : "TLE",
   );
@@ -81,6 +86,32 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
 
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const submissionSeqRef = useRef<number>(784600);
+
+  const activeContestId = contest?.id ?? "icpc-mock-2026";
+  const aiTutorLocked = mode === "contest" || !tenant.features.aiTutor;
+
+  const getDraftKey = useCallback(
+    (lang: Language) =>
+      `cj.draft:${tenant.slug}:${contest?.id ?? "practice"}:${problem.id}:${lang}`,
+    [tenant.slug, contest?.id, problem.id],
+  );
+
+  // Khôi phục draft từ localStorage sau khi mount hoặc khi đổi ngôn ngữ/bài
+  useEffect(() => {
+    const saved = localStorage.getItem(getDraftKey(language));
+    if (saved !== null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- khôi phục draft một lần theo key
+      setCode(saved);
+    }
+  }, [getDraftKey, language]);
+
+  // Tự động chuyển khỏi tab AI Tutor nếu bị khóa (vào Contest hoặc Tenant tắt AI Tutor)
+  useEffect(() => {
+    if (aiTutorLocked && leftTab === "ai") {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- bảo vệ không ở lại tab bị khóa
+      setLeftTab("statement");
+    }
+  }, [aiTutorLocked, leftTab]);
 
   const clearAllTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -128,17 +159,30 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
     sessionSubmissions[0]?.verdict ??
     (problem.myStatus && problem.myStatus !== "TRIED" ? problem.myStatus : problemSubmissions[0]?.verdict);
 
+  const isContestExpired = mode === "contest" && contestSeconds === 0;
   const isBusy =
     execution.kind === "running-sample" ||
     (execution.kind === "submitting" && execution.phase !== "DONE");
 
+  const handleCodeChange = (nextCode: string) => {
+    setCode(nextCode);
+    localStorage.setItem(getDraftKey(language), nextCode);
+    setDraftSavedAt(
+      new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    );
+  };
+
   const handleLanguageChange = (nextLang: Language) => {
     setLanguage(nextLang);
-    setCode(STARTER_CODE[nextLang] ?? "");
+    const saved = localStorage.getItem(getDraftKey(nextLang));
+    setCode(saved ?? (STARTER_CODE[nextLang] ?? ""));
   };
 
   const handleResetCode = () => {
-    setCode(STARTER_CODE[language] ?? "");
+    const starter = STARTER_CODE[language] ?? "";
+    setCode(starter);
+    localStorage.removeItem(getDraftKey(language));
+    setDraftSavedAt(null);
     toast({
       title: "Đã đặt lại code mẫu khởi tạo",
       description: `Khôi phục template mặc định cho ${LANGUAGES.find((l) => l.id === language)?.label}.`,
@@ -217,6 +261,14 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
 
   // ⬆ Submit: xếp hàng PENDING -> chạy từng test ẩn (~180ms/test) -> kết luận & lưu lịch sử
   const handleSubmitSolution = () => {
+    if (isContestExpired) {
+      toast({
+        title: "Kỳ thi đã hết thời gian nộp bài",
+        description: "Hệ thống đã khóa cổng Submit theo đồng hồ Server.",
+        tone: "danger",
+      });
+      return;
+    }
     clearAllTimers();
     setConsoleTab("result");
 
@@ -258,7 +310,7 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
           id: nextSubId,
           problemId: problem.id,
           problemTitle: problem.title,
-          contestId: mode === "contest" ? "icpc-mock-2026" : undefined,
+          contestId: mode === "contest" ? activeContestId : undefined,
           userName,
           language,
           verdict: "CE",
@@ -291,10 +343,10 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
       setExecution((prev) =>
         prev.kind === "submitting"
           ? {
-              ...prev,
-              phase: "RUNNING",
-              tests: prev.tests.map((tc, i) => (i === 0 ? { ...tc, status: "RUNNING" } : tc)),
-            }
+            ...prev,
+            phase: "RUNNING",
+            tests: prev.tests.map((tc, i) => (i === 0 ? { ...tc, status: "RUNNING" } : tc)),
+          }
           : prev,
       );
     }, 340);
@@ -406,7 +458,7 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
             id: nextSubId,
             problemId: problem.id,
             problemTitle: problem.title,
-            contestId: mode === "contest" ? "icpc-mock-2026" : undefined,
+            contestId: mode === "contest" ? activeContestId : undefined,
             userName,
             language,
             verdict: simulatedVerdict,
@@ -448,11 +500,34 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
       {mode === "contest" && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/45 bg-gradient-to-r from-danger/18 via-warning/12 to-danger/15 px-4 py-2.5 text-xs shadow-lg shadow-danger/10 animate-fade-in">
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="font-semibold text-danger">🔴 ĐANG THI: ICPC Mock Contest 2026</span>
-            <Badge tone="warning" className="font-mono">
+            <span className="font-semibold text-danger">
+              🔴 ĐANG THI: {contest?.title ?? "ICPC Mock Contest 2026"}
+            </span>
+            <Badge tone={isContestExpired ? "danger" : "warning"} className="font-mono">
               <Clock className="size-3" />
-              Còn lại: {formatHMS(contestSeconds)}
+              {isContestExpired ? "Đã hết giờ (00:00:00)" : `Còn lại: ${formatHMS(contestSeconds)}`}
             </Badge>
+            {contest && (
+              <div className="flex flex-wrap items-center gap-1">
+                {contest.problemIds.map((pid, idx) => {
+                  const label = String.fromCharCode(65 + idx);
+                  const active = pid === problem.id;
+                  return (
+                    <Link
+                      key={pid}
+                      href={`/problems/${pid}?contestId=${contest.id}`}
+                      className={
+                        active
+                          ? "rounded-md border border-primary bg-primary/20 px-2 py-0.5 font-mono text-[11px] font-bold text-primary"
+                          : "rounded-md border border-line bg-card/70 px-2 py-0.5 font-mono text-[11px] text-muted hover:border-line-strong hover:text-fg"
+                      }
+                    >
+                      {label}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -465,7 +540,7 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
               AI Tutor bị khóa
             </Badge>
             <Link
-              href="/contests/icpc-mock-2026/scoreboard"
+              href={`/contests/${activeContestId}/scoreboard`}
               className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-elevated px-2.5 py-1 font-medium text-fg transition-colors hover:border-primary/50"
             >
               <Medal className="size-3.5 text-warning" />
@@ -504,26 +579,28 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
           </div>
         </div>
 
-        {/* Toggle Chế độ luyện tập vs Chế độ đang thi */}
-        <div className="flex flex-wrap items-center gap-2">
-          <Segmented<IdeMode>
-            value={mode}
-            onChange={(nextMode) => {
-              setMode(nextMode);
-              if (nextMode === "contest") {
-                toast({
-                  title: "Đã bật Chế độ đang thi (Proctoring Active)",
-                  description: "Rời tab (TAB_SWITCH) hoặc dán >= 8 dòng code (LARGE_PASTE) sẽ phát cảnh báo giám thị.",
-                  tone: "warning",
-                });
-              }
-            }}
-            items={[
-              { value: "practice", label: "Chế độ luyện tập" },
-              { value: "contest", label: "Chế độ đang thi" },
-            ]}
-          />
-        </div>
+        {/* Toggle Chế độ luyện tập vs Chế độ đang thi (chỉ hiện ở Demo Mode) */}
+        {APP_ENV.IS_DEMO_MODE && !contest && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Segmented<IdeMode>
+              value={mode}
+              onChange={(nextMode) => {
+                setMode(nextMode);
+                if (nextMode === "contest") {
+                  toast({
+                    title: "Đã bật Chế độ đang thi (Proctoring Active)",
+                    description: "Rời tab (TAB_SWITCH) hoặc dán >= 8 dòng code (LARGE_PASTE) sẽ phát cảnh báo giám thị.",
+                    tone: "warning",
+                  });
+                }
+              }}
+              items={[
+                { value: "practice", label: "Chế độ luyện tập" },
+                { value: "contest", label: "Chế độ đang thi" },
+              ]}
+            />
+          </div>
+        )}
       </div>
 
       {/* Split Layout: Left Panel (Đề bài / Bài nộp / AI Tutor) & Right Panel (Editor + Console) */}
@@ -553,11 +630,11 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
               {
                 value: "ai",
                 label: "AI Tutor",
-                icon: mode === "contest" ? <Lock className="text-danger" /> : <Sparkles className="text-primary" />,
+                icon: aiTutorLocked ? <Lock className="text-danger" /> : <Sparkles className="text-primary" />,
                 badge:
-                  mode === "contest" ? (
+                  aiTutorLocked ? (
                     <Badge tone="danger" className="px-1.5 py-0 font-mono text-[10px]">
-                      403
+                      {mode === "contest" ? "403" : "OFF"}
                     </Badge>
                   ) : (
                     <Badge tone="primary" className="px-1.5 py-0 text-[10px]">
@@ -614,24 +691,31 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
                 <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-subtle" />
               </div>
 
-              {/* Giả lập kết quả chấm (cho phép reviewer kiểm thử đủ 6 Verdict) */}
-              <label className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/8 px-2.5 py-1 text-xs">
-                <span className="text-muted">Giả lập kết quả:</span>
-                <select
-                  value={simulatedVerdict}
-                  onChange={(e) => setSimulatedVerdict(e.target.value as Verdict)}
-                  className="cursor-pointer bg-transparent font-mono text-xs font-bold text-primary outline-none"
-                >
-                  {SIMULATED_VERDICTS.map((v) => (
-                    <option key={v} value={v} className="bg-card font-sans text-fg">
-                      {v} — {VERDICT_LABEL[v]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {/* Giả lập kết quả chấm (chỉ hiện ở Demo Mode để reviewer kiểm thử đủ 6 Verdict) */}
+              {APP_ENV.IS_DEMO_MODE && (
+                <label className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/8 px-2.5 py-1 text-xs">
+                  <span className="text-muted">Giả lập kết quả:</span>
+                  <select
+                    value={simulatedVerdict}
+                    onChange={(e) => setSimulatedVerdict(e.target.value as Verdict)}
+                    className="cursor-pointer bg-transparent font-mono text-xs font-bold text-primary outline-none"
+                  >
+                    {SIMULATED_VERDICTS.map((v) => (
+                      <option key={v} value={v} className="bg-card font-sans text-fg">
+                        {v} — {VERDICT_LABEL[v]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">
+              {draftSavedAt && (
+                <span className="hidden text-[11px] text-subtle sm:inline">
+                  Đã lưu {draftSavedAt}
+                </span>
+              )}
               <Button variant="ghost" size="sm" onClick={handleResetCode} title="Khôi phục code khởi tạo">
                 <RotateCcw className="size-3.5" />
                 Reset
@@ -639,7 +723,13 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
               <Button variant="secondary" size="sm" onClick={handleRunSample} disabled={isBusy}>
                 ▶ Run
               </Button>
-              <Button variant="primary" size="sm" onClick={handleSubmitSolution} disabled={isBusy}>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={handleSubmitSolution}
+                disabled={isBusy || isContestExpired}
+                title={isContestExpired ? "Đã hết thời gian nộp bài" : "Nộp bài chấm chính thức"}
+              >
                 ⬆ Submit
               </Button>
             </div>
@@ -649,7 +739,7 @@ export function IdeWorkspace({ problem }: { problem: Problem }) {
           <IdeCodeEditor
             language={getLanguageMonaco(language)}
             value={code}
-            onChange={setCode}
+            onChange={handleCodeChange}
             contestMode={mode === "contest"}
           />
 
