@@ -380,6 +380,7 @@ export function ScoreboardView({ contest }: { contest: Contest }) {
                       className={cn(
                         "transition-colors hover:bg-surface/60",
                         row.rank === 1 && "bg-warning/5",
+                        showDelta && delta > 0 && "animate-row-flash",
                       )}
                     >
                       <td>
@@ -765,7 +766,7 @@ function AcmProblemCell({
       <div
         className={cn(
           "mx-auto inline-flex min-w-[104px] flex-col items-center rounded-lg border border-warning/40 bg-warning/12 px-2.5 py-1.5 transition-all",
-          isSpotlight && "scale-105 ring-2 ring-warning",
+          isSpotlight && "scale-105 animate-spotlight",
         )}
       >
         <div className="flex items-center gap-1 font-mono text-xs font-bold text-warning">

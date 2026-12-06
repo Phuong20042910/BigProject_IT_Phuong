@@ -1,0 +1,13 @@
+/* =========================================================
+   Decorate CSS Entry Point
+   Toàn bộ CSS của hệ thống được gom về src/decorate/
+   ========================================================= */
+
+@import "tailwindcss";
+
+@import "./tokens/theme-dark.css";
+@import "./tokens/theme-light.css";
+@import "./tokens/tailwind-theme.css";
+@import "./base/animations.css";
+@import "./base/reset.css";
+@import "./components/forms.css";

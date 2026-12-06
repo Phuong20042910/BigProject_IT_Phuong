@@ -1,0 +1,32 @@
+/* =========================================================
+   Enterprise Light Theme Tokens (Dành cho B2B Portal, HR, Admin)
+   Tông màu: Clean Slate (#F8FAFC) + Enterprise Cobalt (#2563EB)
+   ========================================================= */
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Surface & Neutrals */
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --card: #ffffff;
+  --elevated: #f1f5f9;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
+
+  /* Typography */
+  --fg: #0f172a;
+  --muted: #475569;
+  --subtle: #64748b;
+
+  /* Brand & Accent (Enterprise Cobalt & Cyan) */
+  --primary: #2563eb;
+  --primary-fg: #ffffff;
+  --accent: #0284c7;
+
+  /* Semantic Status (Judge & Contest) */
+  --success: #059669;
+  --danger: #dc2626;
+  --warning: #d97706;
+  --info: #0284c7;
+}

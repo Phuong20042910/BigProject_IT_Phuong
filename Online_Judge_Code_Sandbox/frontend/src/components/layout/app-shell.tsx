@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Bell, ChevronDown, LogOut, Menu, X } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { useApp } from "@/context/app-context";
+import { APP_ENV } from "@/lib/config/env";
 import { navForRole, ROLE_HOME, ROLE_META } from "@/lib/nav";
 import type { ViewRole } from "@/lib/types";
 import { TENANTS } from "@/lib/mock/tenants";
@@ -142,7 +143,7 @@ function TenantSwitcher() {
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { role, userName, tenant } = useApp();
+  const { role, userName, tenant, theme, toggleTheme } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -199,9 +200,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button onClick={() => setMobileOpen(true)} className="text-muted lg:hidden" aria-label="Mở menu">
             <Menu className="size-5" />
           </button>
-          <TenantSwitcher />
+          {APP_ENV.IS_DEMO_MODE ? (
+            <TenantSwitcher />
+          ) : (
+            <div className="hidden items-center gap-2 text-xs text-muted md:flex">
+              <span className="size-2 rounded-sm" style={{ background: tenant.brandColor }} />
+              <span className="font-mono">{tenant.slug}.codejudge.vn</span>
+            </div>
+          )}
           <div className="ml-auto flex items-center gap-2">
-            <RoleSwitcher />
+            {APP_ENV.IS_DEMO_MODE && <RoleSwitcher />}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors hover:border-line-strong hover:text-fg"
+              title={theme === "dark" ? "Chuyển sang Light Portal" : "Chuyển sang Dark IDE"}
+              aria-label="Chuyển đổi giao diện sáng/tối"
+            >
+              {theme === "dark" ? <Sun className="size-4 text-warning" /> : <Moon className="size-4 text-primary" />}
+            </button>
             <button className="relative hidden size-9 items-center justify-center rounded-lg text-muted hover:bg-elevated hover:text-fg sm:flex">
               <Bell className="size-4" />
               <span className="absolute top-2 right-2 size-1.5 rounded-full bg-danger" />
