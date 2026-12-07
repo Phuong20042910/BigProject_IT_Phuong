@@ -1,41 +1,196 @@
 generator client {
   provider = "prisma-client-js"
 }
+
 datasource db {
   provider = "postgresql"
-  url = env("DATABASE_URL")
+  url      = env("DATABASE_URL")
 }
+
+// =========================================================
+// Flow 1: Multi-Tenant, Authentication & RBAC
+// =========================================================
+
+enum TenantStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum Role {
+  CT // Contestant / Candidate / Learner
+  PS // Problem Setter / Instructor
+  PR // Proctor / Reviewer
+  TA // Tenant Admin
+  SA // Platform Super Admin
+}
+
+model Tenant {
+  id             String       @id @default(uuid())
+  slug           String       @unique
+  name           String
+  shortName      String       @default("")
+  logoUrl        String?
+  brandColor     String       @default("#2563eb")
+  plan           String       @default("Pro")
+  status         TenantStatus @default(ACTIVE)
+  aiQuotaMonthly Int          @default(1000)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  members       TenantMember[]
+  problems      Problem[]
+  refreshTokens RefreshToken[]
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  department   String   @default("")
+  isSuperAdmin Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships      TenantMember[]
+  refreshTokens    RefreshToken[]
+  authoredProblems Problem[]      @relation("ProblemAuthor")
+  reviewedProblems Problem[]      @relation("ProblemReviewer")
+}
+
+model TenantMember {
+  id        String   @id @default(uuid())
+  tenantId  String
+  userId    String
+  roles     Role[]   @default([CT])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+  @@index([userId])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tenantId  String?
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// =========================================================
+// Flow 2: Problem Authoring, Subtasks, Test Cases & Review
+// =========================================================
+
+enum ProblemDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ScoringType {
+  ACM_ICPC
+  IOI
+}
+
+enum ProblemVisibility {
+  GLOBAL_PUBLIC
+  TENANT_PRIVATE
+  CONTEST_ONLY
+}
+
 enum ProblemStatus {
   DRAFT
+  IN_REVIEW
+  APPROVED
+  REJECTED
   PUBLISHED
 }
+
 enum TestVisibility {
   SAMPLE
   HIDDEN
 }
+
 model Problem {
-  id String @id @default(uuid())
-  title String
-  statement String
-  inputDescription String
+  id                String            @id @default(uuid())
+  tenantId          String?
+  slug              String
+  title             String
+  difficulty        ProblemDifficulty @default(MEDIUM)
+  tags              String[]          @default([])
+  statement         String
+  inputDescription  String
   outputDescription String
-  constraints String
-  timeLimitMs Int
-  memoryLimitMb Int
-  allowedLanguages String[]
-  status ProblemStatus @default(DRAFT)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  constraints       String
+  timeLimitMs       Int
+  memoryLimitMb     Int
+  allowedLanguages  String[]
+  scoringType       ScoringType       @default(ACM_ICPC)
+  visibility        ProblemVisibility @default(TENANT_PRIVATE)
+  status            ProblemStatus     @default(DRAFT)
+  referenceSolution String?
+  referenceLanguage String?
+  isVerified        Boolean           @default(false)
+  reviewComment     String?
+  authorId          String?
+  reviewerId        String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  tenant    Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  author    User?      @relation("ProblemAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  reviewer  User?      @relation("ProblemReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  subtasks  Subtask[]
   testCases TestCase[]
+
+  @@unique([tenantId, slug])
+  @@index([tenantId, status])
+  @@index([status, visibility])
 }
-model TestCase {
-  id String @id @default(uuid())
-  problemId String
-  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
-  input String
-  output String
-  explanation String?
-  visibility TestVisibility
-  createdAt DateTime @default(now())
+
+model Subtask {
+  id              String     @id @default(uuid())
+  problemId       String
+  name            String
+  constraintsNote String     @default("")
+  maxScore        Int
+  orderIndex      Int        @default(0)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  problem   Problem    @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  testCases TestCase[]
+
   @@index([problemId])
+}
+
+model TestCase {
+  id          String         @id @default(uuid())
+  problemId   String
+  subtaskId   String?
+  input       String
+  output      String
+  explanation String?
+  visibility  TestVisibility
+  orderIndex  Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  problem Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  subtask Subtask? @relation(fields: [subtaskId], references: [id], onDelete: SetNull)
+
+  @@index([problemId])
+  @@index([subtaskId])
 }
