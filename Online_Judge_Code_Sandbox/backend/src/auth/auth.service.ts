@@ -101,6 +101,7 @@ export class AuthService {
     const created = await this.db.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
+          username: email,
           email,
           passwordHash,
           fullName: dto.fullName.trim(),
@@ -138,6 +139,15 @@ export class AuthService {
         isSuperAdmin: created.user.isSuperAdmin,
       },
       tenant,
+      memberships: [{
+        tenantId: tenant.id,
+        tenantSlug: tenant.slug,
+        tenantName: tenant.name,
+        tenantShortName: tenant.shortName,
+        brandColor: tenant.brandColor,
+        plan: tenant.plan,
+        roles: created.membership.roles,
+      }],
       ...tokens,
     };
   }
@@ -157,6 +167,7 @@ export class AuthService {
                 shortName: true,
                 logoUrl: true,
                 brandColor: true,
+                plan: true,
                 status: true,
               },
             },
@@ -165,33 +176,41 @@ export class AuthService {
       },
     });
 
-    if (!user || !verifyPassword(dto.password, user.passwordHash)) {
+    if (!user || !user.isActive || !verifyPassword(dto.password, user.passwordHash)) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
     const activeMemberships = user.memberships.filter((m) => m.tenant.status === TenantStatus.ACTIVE);
     const requestedSlug = (dto.tenantSlug || headerTenantSlug || '').trim().toLowerCase();
 
-    let activeTenant: { id: string; slug: string; name: string } | null = null;
+    let activeTenant: {
+      id: string;
+      slug: string;
+      name: string;
+      shortName: string;
+      logoUrl: string | null;
+      brandColor: string;
+      plan: string;
+    } | null = null;
     let activeRoles: Role[] = user.isSuperAdmin ? [Role.SA] : [];
 
     if (requestedSlug) {
       const matched = activeMemberships.find((m) => m.tenant.slug === requestedSlug);
       if (matched) {
-        activeTenant = { id: matched.tenant.id, slug: matched.tenant.slug, name: matched.tenant.name };
+        activeTenant = matched.tenant;
         activeRoles = user.isSuperAdmin
           ? Array.from(new Set([...matched.roles, Role.SA]))
           : matched.roles;
       } else if (user.isSuperAdmin) {
         const tenant = await this.resolveTenant(requestedSlug);
-        activeTenant = { id: tenant.id, slug: tenant.slug, name: tenant.name };
+        activeTenant = tenant;
         activeRoles = [Role.SA, Role.TA, Role.PS, Role.PR, Role.CT];
       } else {
         throw new ForbiddenException(`User is not a member of tenant "${requestedSlug}"`);
       }
     } else if (activeMemberships.length > 0) {
       const first = activeMemberships[0];
-      activeTenant = { id: first.tenant.id, slug: first.tenant.slug, name: first.tenant.name };
+      activeTenant = first.tenant;
       activeRoles = user.isSuperAdmin
         ? Array.from(new Set([...first.roles, Role.SA]))
         : first.roles;
@@ -224,6 +243,9 @@ export class AuthService {
         tenantId: m.tenant.id,
         tenantSlug: m.tenant.slug,
         tenantName: m.tenant.name,
+        tenantShortName: m.tenant.shortName,
+        brandColor: m.tenant.brandColor,
+        plan: m.tenant.plan,
         roles: m.roles,
       })),
     };
@@ -245,7 +267,7 @@ export class AuthService {
       },
     });
 
-    if (!stored || stored.revokedAt || stored.expiresAt <= new Date()) {
+    if (!stored || !stored.user.isActive || stored.revokedAt || stored.expiresAt <= new Date()) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
@@ -317,7 +339,7 @@ export class AuthService {
 
     return {
       ...tokens,
-      tenant: { id: tenant.id, slug: tenant.slug, name: tenant.name },
+      tenant,
       roles,
     };
   }
@@ -354,7 +376,15 @@ export class AuthService {
         memberships: {
           include: {
             tenant: {
-              select: { id: true, slug: true, name: true, shortName: true, status: true },
+              select: {
+                id: true,
+                slug: true,
+                name: true,
+                shortName: true,
+                brandColor: true,
+                plan: true,
+                status: true,
+              },
             },
           },
         },
@@ -381,6 +411,9 @@ export class AuthService {
           tenantId: m.tenant.id,
           tenantSlug: m.tenant.slug,
           tenantName: m.tenant.name,
+          tenantShortName: m.tenant.shortName,
+          brandColor: m.tenant.brandColor,
+          plan: m.tenant.plan,
           roles: m.roles,
         })),
     };

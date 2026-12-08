@@ -7,7 +7,7 @@ import {
   ScoringType,
   TestVisibility,
 } from '@prisma/client';
-import { hashPassword } from '../src/common/crypto.util';
+import { hashPassword } from '../src/common/crypto.util.ts';
 
 const prisma = new PrismaClient();
 
@@ -94,6 +94,7 @@ async function main() {
       where: { email: item.email },
       update: { fullName: item.fullName, department: item.department },
       create: {
+        username: item.email,
         email: item.email,
         passwordHash: defaultPasswordHash,
         fullName: item.fullName,

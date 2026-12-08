@@ -77,7 +77,7 @@ function ContestsContent() {
   const [proctoring, setProctoring] = useState(true);
   const [codePlayback, setCodePlayback] = useState(false);
 
-  const canCreate = role === "PS" || role === "TA" || role === "ALL";
+  const canCreate = role === "PS" || role === "TA" || role === "SA";
   const allContests = [...createdContests, ...CONTESTS];
   const createdIds = new Set(createdContests.map((c) => c.id));
   const filtered = allContests.filter((c) => matchesFilter(c, filter));

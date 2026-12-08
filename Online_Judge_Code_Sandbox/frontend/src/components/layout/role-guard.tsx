@@ -1,20 +1,16 @@
 "use client";
 
 import { ShieldX } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useApp } from "@/context/app-context";
 import { canAccess, ROLE_META } from "@/lib/nav";
 import type { Role } from "@/lib/types";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
 /**
- * Mô phỏng RBAC phía client: nếu role hiện tại không được phép,
- * hiển thị màn hình 403 thay vì nội dung trang.
+ * Hiển thị trạng thái 403 khi role đã được backend cấp không có quyền vào màn hình.
  */
 export function RoleGuard({ roles, children }: { roles: Role[]; children: React.ReactNode }) {
-  const { role, setRole } = useApp();
-  const router = useRouter();
+  const { role } = useApp();
   if (canAccess(role, roles)) return <>{children}</>;
 
   return (
@@ -28,16 +24,7 @@ export function RoleGuard({ roles, children }: { roles: Role[]; children: React.
         <p className="mt-2 text-sm text-muted">
           Role <b className="text-fg">{ROLE_META[role].name}</b> không nằm trong danh sách được phép. Màn hình này dành cho:
         </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
-          {roles.map((r) => (
-            <Button key={r} size="sm" variant="outline" onClick={() => setRole(r)}>
-              Đóng vai {ROLE_META[r].name}
-            </Button>
-          ))}
-        </div>
-        <Button variant="ghost" size="sm" className="mt-3" onClick={() => router.back()}>
-          ← Quay lại
-        </Button>
+        <p className="mt-4 text-xs text-muted">Nếu bạn cần quyền này, hãy liên hệ quản trị viên tổ chức.</p>
       </Card>
     </div>
   );

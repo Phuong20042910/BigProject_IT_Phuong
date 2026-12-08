@@ -5,8 +5,8 @@
 
 /** 5 role nghiệp vụ + PUBLIC (chưa đăng nhập) */
 export type Role = "CT" | "PS" | "PR" | "TA" | "SA";
-/** Chế độ xem trong prototype: một role cụ thể hoặc "ALL" (xem mọi màn hình) */
-export type ViewRole = Role | "ALL";
+/** Role đang được chọn trong số các quyền mà backend đã cấp. */
+export type ViewRole = Role;
 
 export type Verdict = "AC" | "WA" | "TLE" | "MLE" | "RE" | "CE";
 export type JudgeStatus = Verdict | "PENDING" | "RUNNING" | "SKIPPED";
