@@ -13,7 +13,7 @@ import {
 import { useFlash } from "@/context/flash-context";
 import { cn, formatNumber, formatVND } from "@/lib/utils";
 
-import { VoucherManager } from "./voucher-manager";
+import { VoucherManager } from "@/features/vouchers/voucher-manager";
 
 const BLOCKED_IPS = [
   {

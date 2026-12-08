@@ -8,7 +8,7 @@ import {
   INITIAL_LIVE_FEED,
   INITIAL_ORDERS,
   INITIAL_ORPHAN_TRANSACTIONS,
-} from "@/lib/mock-data";
+} from "@/data/mock-data";
 import {
   AttendeeInfo,
   ConcertEvent,
@@ -21,8 +21,8 @@ import {
   UserSession,
   VatInvoiceInfo,
 } from "@/lib/types";
-import { INITIAL_VOUCHERS, quoteVoucher, type DemoVoucher } from "@/lib/demo-vouchers";
-import { DEMO_CUSTOMER_ID, readDemoProfileName, saveDemoProfileName } from "@/lib/demo-auth";
+import { INITIAL_VOUCHERS, quoteVoucher, type DemoVoucher } from "@/features/vouchers/demo-vouchers";
+import { DEMO_CUSTOMER_ID, readDemoProfileName, saveDemoProfileName } from "@/features/auth/demo-auth";
 import { generateUUID } from "@/lib/utils";
 
 export interface ToastNotice {

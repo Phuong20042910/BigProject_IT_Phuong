@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Copy, Ticket } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
-import { voucherStatus } from "@/lib/demo-vouchers";
+import { voucherStatus } from "@/features/vouchers/demo-vouchers";
 import { formatVND } from "@/lib/utils";
 
 export function VoucherStrip() {

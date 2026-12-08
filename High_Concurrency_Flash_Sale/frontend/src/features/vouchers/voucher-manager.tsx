@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useFlash } from "@/context/flash-context";
-import { voucherStatus } from "@/lib/demo-vouchers";
+import { voucherStatus } from "@/features/vouchers/demo-vouchers";
 import { formatVND } from "@/lib/utils";
 
 const inputClass = "mt-1 w-full rounded-lg border border-line bg-bg px-3 py-2 text-fg";

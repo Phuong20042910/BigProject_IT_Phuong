@@ -10,7 +10,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
-import { FLASH_TIME_SLOTS } from "@/lib/mock-data";
+import { FLASH_TIME_SLOTS } from "@/data/mock-data";
 import { FlashSlotId } from "@/lib/types";
 import { cn, formatVND } from "@/lib/utils";
 

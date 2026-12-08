@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Activity, ChevronDown, ClipboardList, DoorOpen, Gauge, LayoutDashboard, LogOut, QrCode, Scale, ShieldCheck, Tag, Ticket, UserRound, Wallet } from "lucide-react";
-import { CUSTOMER_DASHBOARD, PROFILE_ROUTES } from "@/lib/demo-auth";
+import { CUSTOMER_DASHBOARD, PROFILE_ROUTES } from "@/features/auth/demo-auth";
 import { useFlash } from "@/context/flash-context";
 import type { UserRole } from "@/lib/types";
 import { cn } from "@/lib/utils";

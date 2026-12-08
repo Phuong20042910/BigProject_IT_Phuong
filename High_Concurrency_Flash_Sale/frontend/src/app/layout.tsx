@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { FlashProvider } from "@/context/flash-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer, LiveChaosControlBar, ToastStack } from "@/components/layout/toast-and-dock";
-import { HuntFlowModal } from "@/components/hunting/hunt-flow-modal";
+import { HuntFlowModal } from "@/features/hunting/hunt-flow-modal";
 import "./globals.css";
 
 export const metadata: Metadata = {

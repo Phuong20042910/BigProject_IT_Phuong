@@ -16,7 +16,7 @@ import {
   Ticket,
 } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
-import { InteractiveStadiumMap } from "@/components/storefront/interactive-stadium-map";
+import { InteractiveStadiumMap } from "@/features/events/interactive-stadium-map";
 import { cn, formatNumber, formatVND } from "@/lib/utils";
 
 export default function EventDetailPage({

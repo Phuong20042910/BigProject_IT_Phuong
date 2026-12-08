@@ -19,11 +19,11 @@ import {
   Zap,
 } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
-import { CUSTOMER_REVIEWS, FLASH_TIME_SLOTS, HERO_SLIDES } from "@/lib/mock-data";
+import { CUSTOMER_REVIEWS, FLASH_TIME_SLOTS, HERO_SLIDES } from "@/data/mock-data";
 import { FlashSlotId } from "@/lib/types";
 import { cn, formatNumber, formatVND } from "@/lib/utils";
 
-import { VoucherStrip } from "./voucher-strip";
+import { VoucherStrip } from "@/features/vouchers/voucher-strip";
 
 export default function HomePage() {
   const { events, deals, telemetry, simulationMode, startHuntFlow, toggleFeatureDegradation } = useFlash();

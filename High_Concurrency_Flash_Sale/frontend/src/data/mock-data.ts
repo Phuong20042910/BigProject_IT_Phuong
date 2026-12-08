@@ -4,7 +4,7 @@ import {
   LiveFeedNotification,
   OrderRecord,
   OrphanTransaction,
-} from "./types";
+} from "@/lib/types";
 
 export const HERO_SLIDES = [
   {

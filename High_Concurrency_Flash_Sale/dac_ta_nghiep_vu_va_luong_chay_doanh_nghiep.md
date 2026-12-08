@@ -15,7 +15,7 @@ Frontend đang mô phỏng ba vai trò với OTP demo. Ma trận ở mục 1 mô
 | `ORGANIZER_ADMIN` | `/admin` | Dùng chung chức năng demo của quản trị sự kiện, SRE và kế toán. Tạo và xuất bản voucher ở `/admin/campaigns`, xem đối soát, benchmark và hồ sơ. |
 | `GATEKEEPER` | `/checkin` | Chọn cổng, nhập mã đơn, xem cảnh báo quét trùng và mở hồ sơ `/checkin/profile`. |
 
-Khách vãng lai có thể dùng trang chủ, danh mục và flash sale. Tài khoản mới đăng ký qua `/register`; trang `/login` nhận email hoặc số điện thoại. Cả ba nhóm dùng sidebar và có thể đăng xuất từ dashboard. Trang đối tác riêng, tạo sự kiện tại `/admin/events`, phân quyền backend, QR TOTP thật và tích hợp cổng thanh toán thuộc phạm vi triển khai tiếp theo. [Cách chạy và thử frontend](frontend/README.md)
+Khách vãng lai có thể dùng trang chủ, danh mục và flash sale. Tài khoản mới đăng ký qua `/register`; trang `/login` nhận email hoặc số điện thoại. Cả ba nhóm dùng sidebar và có thể đăng xuất từ dashboard. Trang đối tác riêng, tạo sự kiện tại `/admin/events`, phân quyền backend, QR TOTP thật và tích hợp cổng thanh toán thuộc phạm vi triển khai tiếp theo. [Cách chạy và thử frontend](frontend/README.md) · [Bản đồ mã nguồn frontend](frontend/README.md#lần-theo-mã-nguồn)
 
 ## 1. Danh sách 7 Actors & Ma trận Phân quyền (RBAC)
 
