@@ -6,10 +6,14 @@ import {
   LiveFeedNotification,
   OrderRecord,
   OrphanTransaction,
+<<<<<<< HEAD:High_Concurrency_Flash_Sale/frontend/src/data/mock-data.ts
+} from "@/lib/types";
+=======
   UserProfile,
   VoucherItem,
   WebhookIpnLog,
 } from "./types";
+>>>>>>> origin/main:High_Concurrency_Flash_Sale/frontend/src/lib/mock-data.ts
 
 export const DEMO_USERS: UserProfile[] = [
   {

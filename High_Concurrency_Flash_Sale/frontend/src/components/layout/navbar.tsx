@@ -21,7 +21,7 @@ import {
   Users,
   Zap,
 } from "lucide-react";
-import { PROFILE_ROUTES } from "@/lib/demo-auth";
+import { PROFILE_ROUTES } from "@/features/auth/demo-auth";
 import { useFlash } from "@/context/flash-context";
 import { cn, formatCountdownMMSS, formatNumber } from "@/lib/utils";
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, LogOut, UserRound } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
-import { PROFILE_ROUTES } from "@/lib/demo-auth";
+import { PROFILE_ROUTES } from "@/features/auth/demo-auth";
 import type { UserRole, UserSession } from "@/lib/types";
 
 const ROLE_PROFILE = {

@@ -1,10 +1,10 @@
 "use client";
 
-import { findDemoCustomer, findDemoCustomersByEmail, normalizeDemoPhone, CUSTOMER_DASHBOARD, DEMO_CUSTOMER_EMAIL, DEMO_CUSTOMER_ID, DEMO_CUSTOMER_PHONE, DEMO_OTP, customerDestination } from "@/lib/demo-auth";
+import { findDemoCustomer, findDemoCustomersByEmail, normalizeDemoPhone, CUSTOMER_DASHBOARD, DEMO_CUSTOMER_EMAIL, DEMO_CUSTOMER_ID, DEMO_CUSTOMER_PHONE, DEMO_OTP, customerDestination } from "@/features/auth/demo-auth";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, LogOut, UserCheck } from "lucide-react";
-import { AuthForm, PhoneOtpFields } from "../auth-form";
+import { AuthForm, PhoneOtpFields } from "@/features/auth/auth-form";
 import { useFlash } from "@/context/flash-context";
 import type { UserRole, UserSession } from "@/lib/types";
 import { cn } from "@/lib/utils";

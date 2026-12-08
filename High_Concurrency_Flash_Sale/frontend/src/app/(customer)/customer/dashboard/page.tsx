@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, ClipboardList, Clock, Ticket } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
-import { CUSTOMER_DASHBOARD, PROFILE_ROUTES } from "@/lib/demo-auth";
+import { CUSTOMER_DASHBOARD, PROFILE_ROUTES } from "@/features/auth/demo-auth";
 import type { OrderStatus } from "@/lib/types";
 import { formatCountdownMMSS, formatVND } from "@/lib/utils";
 

@@ -17,8 +17,12 @@ import {
   Ticket,
 } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
+<<<<<<< HEAD
+import { InteractiveStadiumMap } from "@/features/events/interactive-stadium-map";
+=======
 import { InteractiveStadiumMap } from "@/components/storefront/interactive-stadium-map";
 import { SeatPickerMatrix } from "@/components/storefront/seat-picker-matrix";
+>>>>>>> origin/main
 import { cn, formatNumber, formatVND } from "@/lib/utils";
 
 export default function EventDetailPage({

@@ -1,6 +1,6 @@
 import type { FormEventHandler, ReactNode } from "react";
 import Link from "next/link";
-import { DEMO_OTP } from "@/lib/demo-auth";
+import { DEMO_OTP } from "@/features/auth/demo-auth";
 
 export const authInputClass = "mt-1.5 block min-h-11 w-full min-w-0 rounded-xl border border-line bg-bg px-3 py-2.5 text-base font-normal text-fg focus:border-accent";
 

@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { AuthForm, PhoneOtpFields, authInputClass } from "../auth-form";
+import { AuthForm, PhoneOtpFields, authInputClass } from "@/features/auth/auth-form";
 import { useRouter } from "next/navigation";
 import { useFlash } from "@/context/flash-context";
-import { customerDestination, DEMO_CUSTOMER_EMAIL, DEMO_CUSTOMER_PHONE, DEMO_OTP, findDemoCustomer, findDemoCustomersByEmail, normalizeDemoPhone, saveDemoCustomer } from "@/lib/demo-auth";
+import { customerDestination, DEMO_CUSTOMER_EMAIL, DEMO_CUSTOMER_PHONE, DEMO_OTP, findDemoCustomer, findDemoCustomersByEmail, normalizeDemoPhone, saveDemoCustomer } from "@/features/auth/demo-auth";
 import type { UserSession } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
 
