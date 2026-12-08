@@ -1,18 +1,18 @@
 /* =========================================================
-   Shared Form Controls (.input, .label)
+   Shared Form Controls (.input, .label) — codespace UI
    ========================================================= */
 
 .input {
   width: 100%;
-  border-radius: 0.5rem;
+  border-radius: 0.75rem;
   border: 1px solid var(--line);
   background-color: var(--surface);
-  padding: 0.5rem 0.75rem;
+  padding: 0.55rem 0.875rem;
   font-size: 0.875rem;
   line-height: 1.25rem;
   color: var(--fg);
   outline: none;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
 .input::placeholder {
@@ -21,7 +21,8 @@
 
 .input:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 20%, transparent);
+  background-color: var(--card);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent);
 }
 
 .label {

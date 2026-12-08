@@ -4,14 +4,13 @@ import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { BeforeMount, OnMount } from "@monaco-editor/react";
 import { Code2 } from "lucide-react";
-import { useApp } from "@/context/app-context";
 import { useToast } from "@/components/ui/toast";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
   loading: () => (
-    <div className="flex h-full min-h-[340px] w-full flex-col items-center justify-center gap-2 bg-surface text-xs text-muted">
-      <Code2 className="size-5 animate-pulse-soft text-primary" />
+    <div className="flex h-full min-h-[380px] w-full flex-col items-center justify-center gap-2 bg-[#0f1922] text-xs text-slate-400">
+      <Code2 className="size-5 animate-pulse-soft text-[#14a882]" />
       <span>Đang khởi tạo trình soạn thảo Monaco IDE...</span>
     </div>
   ),
@@ -25,7 +24,6 @@ export interface IdeCodeEditorProps {
 }
 
 export function IdeCodeEditor({ language, value, onChange, contestMode }: IdeCodeEditorProps) {
-  const { theme } = useApp();
   const { toast } = useToast();
   const contestModeRef = useRef(contestMode);
   const toastRef = useRef(toast);
@@ -47,26 +45,26 @@ export function IdeCodeEditor({ language, value, onChange, contestMode }: IdeCod
   }, []);
 
   const handleBeforeMount: BeforeMount = (monaco) => {
-    monaco.editor.defineTheme("codejudge-dark", {
+    monaco.editor.defineTheme("codespace-dark", {
       base: "vs-dark",
       inherit: true,
       rules: [
-        { token: "comment", foreground: "6b768c", fontStyle: "italic" },
-        { token: "keyword", foreground: "a599ff" },
-        { token: "number", foreground: "f5a524" },
-        { token: "string", foreground: "4ade80" },
+        { token: "comment", foreground: "64748b", fontStyle: "italic" },
+        { token: "keyword", foreground: "5eead4" },
+        { token: "number", foreground: "fbbf24" },
+        { token: "string", foreground: "86efac" },
         { token: "type", foreground: "38bdf8" },
       ],
       colors: {
-        "editor.background": "#0f131c",
-        "editor.foreground": "#e6e9f0",
-        "editor.lineHighlightBackground": "#161c2a",
-        "editorLineNumber.foreground": "#5d6679",
-        "editorLineNumber.activeForeground": "#e6e9f0",
-        "editor.selectionBackground": "#7c6cff38",
-        "editorCursor.foreground": "#7c6cff",
-        "editorIndentGuide.background1": "#232a3b",
-        "editorIndentGuide.activeBackground1": "#303a50",
+        "editor.background": "#0f1922",
+        "editor.foreground": "#e2e8f0",
+        "editor.lineHighlightBackground": "#162432",
+        "editorLineNumber.foreground": "#4b6275",
+        "editorLineNumber.activeForeground": "#cbd5e1",
+        "editor.selectionBackground": "#0d8a6a44",
+        "editorCursor.foreground": "#14a882",
+        "editorIndentGuide.background1": "#1c2c3b",
+        "editorIndentGuide.activeBackground1": "#294156",
       },
     });
   };
@@ -86,23 +84,23 @@ export function IdeCodeEditor({ language, value, onChange, contestMode }: IdeCod
   };
 
   return (
-    <div className="h-[370px] w-full overflow-hidden bg-surface lg:h-[400px]">
+    <div className="h-[400px] w-full overflow-hidden bg-[#0f1922] lg:h-[430px]">
       <MonacoEditor
         height="100%"
         language={language}
-        theme={theme === "dark" ? "codejudge-dark" : "light"}
+        theme="codespace-dark"
         value={value}
         beforeMount={handleBeforeMount}
         onMount={handleMount}
         onChange={(v) => onChange(v ?? "")}
         options={{
-          fontSize: 13,
+          fontSize: 13.5,
           minimap: { enabled: false },
           scrollBeyondLastLine: false,
           automaticLayout: true,
           tabSize: 4,
           lineNumbersMinChars: 3,
-          padding: { top: 12, bottom: 12 },
+          padding: { top: 14, bottom: 14 },
           fontFamily: "var(--font-jetbrains), Consolas, monospace",
           fontLigatures: true,
           renderLineHighlight: "line",

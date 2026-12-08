@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   Flame,
+  PlusCircle,
   Scale,
+  Server,
   ShieldAlert,
   Terminal,
 } from "lucide-react";
@@ -14,22 +16,32 @@ import { cn } from "@/lib/utils";
 const ADMIN_TABS = [
   {
     href: "/admin",
-    label: "War Room & Kiến Trúc Live",
+    label: "War Room Live",
     icon: Activity,
   },
   {
     href: "/admin/stress-test",
-    label: "Benchmark k6 (20.000 VU)",
+    label: "Benchmark k6",
     icon: Flame,
   },
   {
+    href: "/admin/campaigns/new",
+    label: "Tạo Chiến Dịch Mới",
+    icon: PlusCircle,
+  },
+  {
     href: "/admin/campaigns",
-    label: "Mở Bán · Anti-Bot · Cầu Chì DB",
+    label: "Anti-Bot & Cầu Chì DB",
     icon: ShieldAlert,
   },
   {
+    href: "/admin/webhooks",
+    label: "Webhook IPN & Cluster",
+    icon: Server,
+  },
+  {
     href: "/admin/reconciliation",
-    label: "Đối Soát 3 Bên & Auto-Refund",
+    label: "Đối Soát 3 Bên",
     icon: Scale,
   },
 ];
@@ -55,7 +67,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5">
           {ADMIN_TABS.map((t) => {
             const Icon = t.icon;
             const active = pathname === t.href;
@@ -64,13 +76,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 key={t.href}
                 href={t.href}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition",
+                  "inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition",
                   active
                     ? "bg-gradient-to-r from-[#ff2e55] via-[#ff6b2c] to-[#ffb800] text-white shadow-lg"
                     : "bg-white/10 text-white/80 hover:bg-white/20 hover:text-white"
                 )}
               >
-                <Icon className="size-4" />
+                <Icon className="size-3.5" />
                 {t.label}
               </Link>
             );

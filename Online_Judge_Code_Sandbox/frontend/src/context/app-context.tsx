@@ -31,7 +31,7 @@ const THEME_KEY = "cj.theme";
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<ViewRole>("ALL");
   const [tenantSlug, setTenantSlugState] = useState<string>("hust");
-  const [theme, setThemeState] = useState<ThemeMode>("dark");
+  const [theme, setThemeState] = useState<ThemeMode>("light");
 
   // Đọc lựa chọn đã lưu sau khi mount (tránh hydration mismatch)
   useEffect(() => {
@@ -45,7 +45,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setThemeState(th);
       document.documentElement.setAttribute("data-theme", th);
     } else {
-      document.documentElement.setAttribute("data-theme", "dark");
+      document.documentElement.setAttribute("data-theme", "light");
     }
   }, []);
 

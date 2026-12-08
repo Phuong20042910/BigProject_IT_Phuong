@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   Award,
   Flame,
@@ -182,9 +183,12 @@ export default function FlashSaleArenaPage() {
                   <div className="text-[10px] font-bold uppercase text-cyan-400">
                     {deal.category}
                   </div>
-                  <h3 className="mt-1 line-clamp-2 font-display text-sm font-bold text-fg">
+                  <Link
+                    href={`/flash-sale/${deal.id}`}
+                    className="mt-1 line-clamp-2 block font-display text-sm font-bold text-fg hover:text-[#ff6b2c]"
+                  >
                     {deal.title}
-                  </h3>
+                  </Link>
                   <div className="mt-2 flex items-baseline gap-2">
                     <span className="font-display text-xl font-black text-[#ff3b5c]">
                       {formatVND(deal.flashPrice)}

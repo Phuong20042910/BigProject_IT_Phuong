@@ -67,6 +67,9 @@ export default function CheckoutOrderPage({
   const { orderId } = use(params);
   const {
     orders,
+    vouchers,
+    claimedVouchers,
+    applyVoucherToOrder,
     completePayment,
     simulateDuplicatePaymentSpam,
     forceExpireOrderHold,
@@ -401,6 +404,43 @@ export default function CheckoutOrderPage({
                 <span>Phí xử lý hàng đợi cao điểm:</span>
                 <span className="font-semibold text-emerald-400">Miễn phí (0đ)</span>
               </div>
+              {order.discountAmount && order.discountAmount > 0 ? (
+                <div className="flex justify-between text-emerald-400 font-semibold">
+                  <span>Voucher ({order.appliedVoucherCode}):</span>
+                  <span>-{formatVND(order.discountAmount)}</span>
+                </div>
+              ) : null}
+
+              {/* Quick Voucher Selector */}
+              {isPending && (
+                <div className="rounded-2xl border border-amber-400/30 bg-amber-500/10 p-3 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
+                    <span>🎁 Áp Voucher Giờ Vàng Đã Săn</span>
+                    <Link href="/vouchers" className="underline hover:text-white">
+                      Săn thêm mã
+                    </Link>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {vouchers
+                      .filter((v) => claimedVouchers.includes(v.code))
+                      .map((v) => (
+                        <button
+                          key={v.code}
+                          onClick={() => applyVoucherToOrder(order.id, v.code)}
+                          className={cn(
+                            "rounded-lg px-2.5 py-1 font-mono text-[11px] font-bold transition",
+                            order.appliedVoucherCode === v.code
+                              ? "bg-emerald-400 text-slate-950"
+                              : "bg-card text-fg ring-1 ring-line hover:ring-amber-400"
+                          )}
+                        >
+                          {v.code}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex items-center justify-between border-t border-line pt-3">
                 <span className="font-display text-sm font-bold text-fg">Tổng thanh toán:</span>
                 <span className="font-display text-2xl font-black text-[#ff3b5c]">

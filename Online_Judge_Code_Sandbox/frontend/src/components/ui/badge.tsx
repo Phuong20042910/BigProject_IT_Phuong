@@ -10,13 +10,13 @@ import {
 export type Tone = "neutral" | "primary" | "success" | "warning" | "danger" | "info" | "accent";
 
 const TONES: Record<Tone, string> = {
-  neutral: "bg-elevated text-muted border-line",
-  primary: "bg-primary/12 text-primary border-primary/25",
-  success: "bg-success/12 text-success border-success/25",
-  warning: "bg-warning/12 text-warning border-warning/25",
-  danger: "bg-danger/12 text-danger border-danger/25",
-  info: "bg-info/12 text-info border-info/25",
-  accent: "bg-accent/12 text-accent border-accent/25",
+  neutral: "bg-surface text-muted border-transparent",
+  primary: "bg-primary/10 text-primary border-transparent",
+  success: "bg-success/12 text-success border-transparent",
+  warning: "bg-warning/14 text-warning border-transparent",
+  danger: "bg-danger/12 text-danger border-transparent",
+  info: "bg-info/12 text-info border-transparent",
+  accent: "bg-primary/12 text-primary border-transparent",
 };
 
 export function Badge({
@@ -33,7 +33,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap",
+        "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
         TONES[tone],
         className,
       )}
@@ -59,7 +59,7 @@ export const VERDICT_TONE: Record<JudgeStatus, Tone> = {
 /** Badge kết quả chấm: AC / WA / TLE / MLE / RE / CE / PENDING / RUNNING */
 export function VerdictBadge({ verdict, className }: { verdict: JudgeStatus; className?: string }) {
   return (
-    <Badge tone={VERDICT_TONE[verdict]} className={cn("font-mono font-bold tracking-wide", className)}>
+    <Badge tone={VERDICT_TONE[verdict]} className={cn("font-mono font-semibold tracking-wide", className)}>
       {verdict === "RUNNING" && <span className="size-1.5 animate-pulse-soft rounded-full bg-current" />}
       {verdict}
     </Badge>

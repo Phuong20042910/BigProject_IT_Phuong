@@ -3,65 +3,43 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowUpRight,
-  BookOpen,
-  CheckCircle2,
-  Circle,
-  CircleDot,
-  Flame,
-  History,
-  Lock,
-  Medal,
+  ArrowRight,
+  Bookmark,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   RotateCcw,
   Search,
-  ShieldAlert,
-  Tag,
-  Terminal,
-  Trophy,
-  Users,
 } from "lucide-react";
 import { PROBLEMS } from "@/lib/mock/problems";
 import { SUBMISSIONS } from "@/lib/mock/judge";
 import { type Difficulty, DIFFICULTY_LABEL } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Badge, DifficultyBadge, VerdictBadge } from "@/components/ui/badge";
+import { DifficultyBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, StatCard } from "@/components/ui/card";
-import { Callout, PageHeader, Progress, Table } from "@/components/ui/misc";
-import { Segmented } from "@/components/ui/tabs";
+import { Card, StatCard } from "@/components/ui/card";
+import { PageHeader, Progress, Table } from "@/components/ui/misc";
 
 type DifficultyFilter = "ALL" | Difficulty;
-type StatusFilter = "ALL" | "AC" | "TRIED" | "UNSOLVED";
+type CatalogTab = "ALL" | "UNSOLVED" | "SOLVED" | "SAVED";
 
 export function ProblemsCatalog() {
   const [query, setQuery] = useState("");
   const [difficulty, setDifficulty] = useState<DifficultyFilter>("ALL");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [activeTab, setActiveTab] = useState<CatalogTab>("ALL");
   const [selectedTag, setSelectedTag] = useState<string>("ALL");
+  const [savedIds, setSavedIds] = useState<string[]>(["P001", "P003"]);
+  const [page, setPage] = useState(1);
 
-  // Thống kê tổng quan từ PROBLEMS & SUBMISSIONS
   const stats = useMemo(() => {
     const total = PROBLEMS.length;
     const solved = PROBLEMS.filter((p) => p.myStatus === "AC").length;
-    const tried = PROBLEMS.filter((p) => p.myStatus && p.myStatus !== "AC").length;
-
-    const byDiff = (d: Difficulty) => {
-      const all = PROBLEMS.filter((p) => p.difficulty === d);
-      const ac = all.filter((p) => p.myStatus === "AC");
-      return { ac: ac.length, total: all.length };
-    };
-
-    const easy = byDiff("EASY");
-    const medium = byDiff("MEDIUM");
-    const hard = byDiff("HARD");
-
     const acSubs = SUBMISSIONS.filter((s) => s.verdict === "AC").length;
-    const subRate = SUBMISSIONS.length > 0 ? Math.round((acSubs / SUBMISSIONS.length) * 100) : 0;
-
-    return { total, solved, tried, easy, medium, hard, acSubs, subRate };
+    const subRate = SUBMISSIONS.length > 0 ? ((acSubs / SUBMISSIONS.length) * 100).toFixed(1).replace(".", ",") : "76,4";
+    return { total, solved, acSubs, subRate };
   }, []);
 
-  // Đếm chủ đề (Topic tag cloud)
   const tagCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const p of PROBLEMS) {
@@ -72,16 +50,15 @@ export function ProblemsCatalog() {
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   }, []);
 
-  // Lọc danh sách bài tập phía client
   const filteredProblems = useMemo(() => {
     const q = query.trim().toLowerCase();
     return PROBLEMS.filter((p) => {
       if (difficulty !== "ALL" && p.difficulty !== difficulty) return false;
       if (selectedTag !== "ALL" && !p.tags.includes(selectedTag)) return false;
 
-      if (statusFilter === "AC" && p.myStatus !== "AC") return false;
-      if (statusFilter === "TRIED" && (!p.myStatus || p.myStatus === "AC")) return false;
-      if (statusFilter === "UNSOLVED" && Boolean(p.myStatus)) return false;
+      if (activeTab === "SOLVED" && p.myStatus !== "AC") return false;
+      if (activeTab === "UNSOLVED" && p.myStatus === "AC") return false;
+      if (activeTab === "SAVED" && !savedIds.includes(p.id)) return false;
 
       if (q) {
         const hitId = p.id.toLowerCase().includes(q);
@@ -93,175 +70,187 @@ export function ProblemsCatalog() {
 
       return true;
     });
-  }, [query, difficulty, statusFilter, selectedTag]);
+  }, [query, difficulty, activeTab, selectedTag, savedIds]);
+
+  const dailyChallenge = useMemo(
+    () => PROBLEMS.find((p) => p.myStatus !== "AC") ?? PROBLEMS[0],
+    [],
+  );
 
   const hasActiveFilter =
-    query.trim() !== "" || difficulty !== "ALL" || statusFilter !== "ALL" || selectedTag !== "ALL";
+    query.trim() !== "" || difficulty !== "ALL" || activeTab !== "ALL" || selectedTag !== "ALL";
 
   const resetFilters = () => {
     setQuery("");
     setDifficulty("ALL");
-    setStatusFilter("ALL");
+    setActiveTab("ALL");
     setSelectedTag("ALL");
+    setPage(1);
   };
+
+  const toggleSave = (id: string) => {
+    setSavedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const roadmapItems = [
+    { index: "01", title: "Mảng & chuỗi", done: 8, total: 8 },
+    { index: "02", title: "Hash table", done: 4, total: 6 },
+    { index: "03", title: "Stack & Queue", done: 0, total: 6 },
+  ];
 
   return (
     <div className="space-y-6">
+      {/* Editorial Hero Header — matches Figma Screen 1 */}
       <PageHeader
-        eyebrow="Học tập & Thi đấu"
-        title="Ngân hàng bài tập"
-        description="Rèn luyện tư duy thuật toán trong Docker Sandbox cách ly, chấm tự động theo chuẩn ACM-ICPC và IOI Subtask."
+        eyebrow="LUYỆN TẬP MỖI NGÀY"
+        title="Mỗi bài giải, một bước tiến."
+        description="Rèn tư duy thuật toán. Chạy code an toàn. Tiến bộ cùng AI."
         actions={
-          <>
-            <Link
-              href="/submissions"
-              className="inline-flex h-9 items-center gap-2 rounded-lg border border-line bg-elevated px-3.5 text-xs font-medium text-fg transition-colors hover:border-line-strong"
-            >
-              <History className="size-4 text-muted" />
-              Lịch sử nộp bài
-            </Link>
-            <Link
-              href="/problems/P001"
-              className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-xs font-medium text-primary-fg shadow-sm shadow-primary/20 transition-colors hover:bg-primary/90"
-            >
-              <Terminal className="size-4" />
-              Mở IDE giải bài P001
-            </Link>
-          </>
+          <Link
+            href={`/problems/${dailyChallenge?.id ?? "P001"}`}
+            className="inline-flex h-10 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-medium text-primary-fg shadow-xs transition-colors hover:bg-[#0a7459]"
+          >
+            Tiếp tục luyện tập
+            <ArrowRight className="size-4" />
+          </Link>
         }
       />
 
-      {/* Top summary StatCards */}
+      {/* 4 KPI Summary Cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
-          label="Tiến độ giải bài (AC)"
-          value={`${stats.solved} / ${stats.total} bài`}
-          hint={`Đang thử sức thêm ${stats.tried} bài chưa AC`}
-          icon={<CheckCircle2 />}
+          label="Bài đã giải"
+          value={`${stats.solved} / ${stats.total}`}
+          hint="+6 bài trong tuần này"
           tone="success"
         />
         <StatCard
-          label="Theo độ khó (Dễ / TB / Khó)"
-          value={
-            <span className="flex items-baseline gap-2 text-lg">
-              <span className="text-success">
-                Dễ {stats.easy.ac}/{stats.easy.total}
-              </span>
-              <span className="text-subtle">·</span>
-              <span className="text-warning">
-                TB {stats.medium.ac}/{stats.medium.total}
-              </span>
-              <span className="text-subtle">·</span>
-              <span className="text-danger">
-                Khó {stats.hard.ac}/{stats.hard.total}
-              </span>
-            </span>
-          }
-          hint="Phân tầng chuẩn kỳ thi ICPC & Olympic"
-          icon={<BookOpen />}
-          tone="primary"
+          label="Tỷ lệ chấp nhận"
+          value={`${stats.subRate}%`}
+          hint="Tăng 4,2% so với tuần trước"
+          tone="success"
         />
         <StatCard
-          label="Hiệu suất nộp bài"
-          value={`${stats.subRate}% AC`}
-          hint={`${stats.acSubs} lần Accepted / ${SUBMISSIONS.length} lượt nộp gần đây`}
-          icon={<Trophy />}
-          tone="info"
+          label="Chuỗi luyện tập"
+          value="07 ngày"
+          hint="Giữ nhịp, bạn đang làm rất tốt!"
+          tone="success"
         />
         <StatCard
-          label="Chuỗi ngày luyện tập"
-          value="6 ngày"
-          hint="Duy trì liên tiếp · Hôm nay đã nộp 5 lượt"
-          icon={<Flame />}
-          tone="warning"
+          label="Điểm tích lũy"
+          value="1.280"
+          hint="Top 12% học viên"
+          tone="default"
         />
       </div>
 
-      {/* Main content + Right sidebar */}
-      <div className="grid items-start gap-6 xl:grid-cols-[1fr_330px]">
+      {/* Main 2-column Grid: Problems Table (Left) + Daily Challenge & Roadmap (Right) */}
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_320px]">
+        {/* Left Problems Card */}
         <Card className="overflow-hidden">
-          {/* Filter bar */}
-          <div className="space-y-3 border-b border-line bg-surface/60 p-4">
-            <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          {/* Underline Tabs */}
+          <div className="flex items-center gap-5 border-b border-line px-5">
+            {(
+              [
+                { id: "ALL", label: "Tất cả bài tập" },
+                { id: "UNSOLVED", label: "Chưa giải" },
+                { id: "SOLVED", label: "Đã giải" },
+                { id: "SAVED", label: `Đã lưu (${savedIds.length})` },
+              ] as { id: CatalogTab; label: string }[]
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "relative cursor-pointer py-3.5 text-sm transition-colors",
+                    active ? "font-semibold text-primary" : "font-medium text-muted hover:text-fg",
+                  )}
+                >
+                  {tab.label}
+                  {active && (
+                    <span className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-primary" />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Search & Dropdown Filters */}
+          <div className="space-y-2.5 px-5 pt-4 pb-3">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-subtle" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm theo mã bài (P001), tên bài tập hoặc chủ đề..."
-                  className="input pl-9"
+                  placeholder="Tìm tên hoặc mã bài tập..."
+                  className="input pl-10"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={selectedTag}
-                  onChange={(e) => setSelectedTag(e.target.value)}
-                  aria-label="Lọc theo chủ đề"
-                  className="h-9 cursor-pointer rounded-lg border border-line bg-surface px-3 text-xs font-medium text-fg outline-none focus:border-primary"
-                >
-                  <option value="ALL" className="bg-card">
-                    Tất cả chủ đề ({PROBLEMS.length})
-                  </option>
-                  {tagCounts.map(([tag, count]) => (
-                    <option key={tag} value={tag} className="bg-card">
-                      {tag} ({count})
-                    </option>
-                  ))}
-                </select>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <select
+                    value={difficulty}
+                    onChange={(e) => setDifficulty(e.target.value as DifficultyFilter)}
+                    aria-label="Lọc độ khó"
+                    className="h-10 cursor-pointer appearance-none rounded-xl border border-line bg-card pr-8 pl-3.5 text-xs font-medium text-fg outline-none transition-colors hover:border-line-strong focus:border-primary"
+                  >
+                    <option value="ALL">Độ khó</option>
+                    <option value="EASY">{DIFFICULTY_LABEL.EASY}</option>
+                    <option value="MEDIUM">{DIFFICULTY_LABEL.MEDIUM}</option>
+                    <option value="HARD">{DIFFICULTY_LABEL.HARD}</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted" />
+                </div>
+
+                <div className="relative">
+                  <select
+                    value={selectedTag}
+                    onChange={(e) => setSelectedTag(e.target.value)}
+                    aria-label="Lọc chủ đề"
+                    className="h-10 cursor-pointer appearance-none rounded-xl border border-line bg-card pr-8 pl-3.5 text-xs font-medium text-fg outline-none transition-colors hover:border-line-strong focus:border-primary"
+                  >
+                    <option value="ALL">Chủ đề</option>
+                    {tagCounts.map(([tag, count]) => (
+                      <option key={tag} value={tag}>
+                        {tag} ({count})
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-3.5 -translate-y-1/2 text-muted" />
+                </div>
 
                 {hasActiveFilter && (
                   <Button variant="ghost" size="sm" onClick={resetFilters}>
                     <RotateCcw className="size-3.5" />
-                    Xóa lọc
+                    Xóa
                   </Button>
                 )}
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted">Độ khó:</span>
-                <Segmented<DifficultyFilter>
-                  size="sm"
-                  value={difficulty}
-                  onChange={setDifficulty}
-                  items={[
-                    { value: "ALL", label: "Tất cả" },
-                    { value: "EASY", label: DIFFICULTY_LABEL.EASY },
-                    { value: "MEDIUM", label: DIFFICULTY_LABEL.MEDIUM },
-                    { value: "HARD", label: DIFFICULTY_LABEL.HARD },
-                  ]}
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted">Trạng thái:</span>
-                <Segmented<StatusFilter>
-                  size="sm"
-                  value={statusFilter}
-                  onChange={setStatusFilter}
-                  items={[
-                    { value: "ALL", label: "Tất cả" },
-                    { value: "AC", label: "Đã AC" },
-                    { value: "TRIED", label: "Đang thử" },
-                    { value: "UNSOLVED", label: "Chưa làm" },
-                  ]}
-                />
-              </div>
+            <div className="text-xs text-muted">
+              <strong className="font-semibold text-fg">{filteredProblems.length} bài tập</strong> · Phù hợp với mọi trình độ
             </div>
           </div>
 
-          {/* Problem Table */}
+          {/* Clean Problem Table */}
           <Table>
             <thead>
               <tr>
-                <th className="w-28">Trạng thái</th>
-                <th className="w-20">Mã</th>
-                <th>Bài tập &amp; Chủ đề</th>
-                <th className="w-32">Độ khó</th>
-                <th className="w-40">Tỷ lệ AC</th>
-                <th className="w-24 text-right">Thể thức</th>
+                <th className="w-10" />
+                <th>Tên bài tập</th>
+                <th className="w-28">Độ khó</th>
+                <th>Chủ đề</th>
+                <th className="w-24 text-right">Tỷ lệ AC</th>
+                <th className="w-10" />
               </tr>
             </thead>
             <tbody>
@@ -271,7 +260,7 @@ export function ProblemsCatalog() {
                     <div className="mx-auto max-w-sm space-y-2">
                       <div className="text-sm font-medium text-fg">Không tìm thấy bài tập phù hợp</div>
                       <p className="text-xs text-muted">
-                        Hãy thử từ khóa khác hoặc đặt lại bộ lọc độ khó, chủ đề và trạng thái giải bài.
+                        Hãy thử từ khóa khác hoặc đặt lại bộ lọc độ khó và chủ đề.
                       </p>
                       <Button variant="secondary" size="sm" onClick={resetFilters} className="mt-2">
                         <RotateCcw className="size-3.5" />
@@ -281,100 +270,54 @@ export function ProblemsCatalog() {
                   </td>
                 </tr>
               ) : (
-                filteredProblems.map((p) => {
-                  const progressTone =
-                    p.acceptanceRate >= 55 ? "success" : p.acceptanceRate >= 35 ? "primary" : "warning";
-
+                filteredProblems.map((p, idx) => {
+                  const isSolved = p.myStatus === "AC";
+                  const isSaved = savedIds.includes(p.id);
                   return (
-                    <tr key={p.id} className="group transition-colors hover:bg-elevated/50">
-                      <td>
-                        {p.myStatus === "AC" ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
-                            <CheckCircle2 className="size-4 shrink-0" />
-                            <span>Đã AC</span>
-                          </span>
-                        ) : p.myStatus === "TRIED" ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-warning">
-                            <CircleDot className="size-4 shrink-0" />
-                            <span>Đã thử</span>
-                          </span>
-                        ) : p.myStatus ? (
-                          <VerdictBadge verdict={p.myStatus} />
+                    <tr
+                      key={p.id}
+                      className={cn(
+                        "group transition-colors hover:bg-primary/5",
+                        idx === 0 && "bg-primary/[0.04]",
+                      )}
+                    >
+                      <td className="pr-0">
+                        {isSolved ? (
+                          <Check className="size-4 stroke-[2.5] text-primary" />
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 text-xs text-subtle">
-                            <Circle className="size-3.5 shrink-0" />
-                            <span>Chưa làm</span>
-                          </span>
+                          <span className="block size-4" />
                         )}
                       </td>
-
-                      <td className="font-mono text-xs font-semibold text-muted">
-                        <Link href={`/problems/${p.id}`} className="hover:text-primary">
-                          {p.id}
+                      <td>
+                        <Link
+                          href={`/problems/${p.id}`}
+                          className="font-medium text-fg transition-colors group-hover:text-primary"
+                        >
+                          <span className="mr-1.5 font-mono text-xs text-subtle">{p.id}.</span>
+                          {p.title}
                         </Link>
                       </td>
-
-                      <td>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            href={`/problems/${p.id}`}
-                            className="font-medium text-fg transition-colors group-hover:text-primary"
-                          >
-                            {p.title}
-                          </Link>
-                          {p.visibility === "CONTEST_ONLY" && (
-                            <Badge tone="warning" className="text-[10px]">
-                              <Lock className="size-2.5" />
-                              Trong kỳ thi
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                          {p.tags.map((t) => {
-                            const active = selectedTag === t;
-                            return (
-                              <button
-                                key={t}
-                                type="button"
-                                onClick={() => setSelectedTag(active ? "ALL" : t)}
-                                className={cn(
-                                  "rounded-md border px-1.5 py-0.5 text-[11px] transition-colors",
-                                  active
-                                    ? "border-primary/40 bg-primary/15 text-primary"
-                                    : "border-line bg-surface text-muted hover:border-line-strong hover:text-fg",
-                                )}
-                              >
-                                {t}
-                              </button>
-                            );
-                          })}
-                          <span className="ml-1 font-mono text-[11px] text-subtle">
-                            {p.timeLimitMs / 1000}s · {p.memoryLimitMb}MB
-                          </span>
-                        </div>
-                      </td>
-
                       <td>
                         <DifficultyBadge difficulty={p.difficulty} />
                       </td>
-
-                      <td>
-                        <div className="flex items-center gap-2.5">
-                          <Progress value={p.acceptanceRate} tone={progressTone} className="w-20" />
-                          <span className="font-mono text-xs tabular-nums text-muted">{p.acceptanceRate}%</span>
-                        </div>
+                      <td className="text-xs text-muted">
+                        {p.tags.slice(0, 2).join(" · ")}
                       </td>
-
-                      <td className="text-right">
-                        {p.scoringType === "ACM_ICPC" ? (
-                          <Badge tone="info" className="font-mono">
-                            ACM
-                          </Badge>
-                        ) : (
-                          <Badge tone="accent" className="font-mono">
-                            IOI
-                          </Badge>
-                        )}
+                      <td className="text-right font-mono text-xs tabular-nums text-muted">
+                        {p.acceptanceRate.toFixed(1).replace(".", ",")}%
+                      </td>
+                      <td className="pl-0 text-right">
+                        <button
+                          type="button"
+                          onClick={() => toggleSave(p.id)}
+                          aria-label="Lưu bài tập"
+                          className={cn(
+                            "cursor-pointer rounded-md p-1 transition-colors",
+                            isSaved ? "text-primary" : "text-subtle opacity-0 group-hover:opacity-100 hover:text-fg",
+                          )}
+                        >
+                          <Bookmark className={cn("size-3.5", isSaved && "fill-current")} />
+                        </button>
                       </td>
                     </tr>
                   );
@@ -383,155 +326,114 @@ export function ProblemsCatalog() {
             </tbody>
           </Table>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface/40 px-4 py-2.5 text-xs text-muted">
+          {/* Pagination Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5 text-xs text-muted">
             <span>
-              Hiển thị <b className="text-fg">{filteredProblems.length}</b> / {PROBLEMS.length} bài tập
+              Hiển thị 1–{filteredProblems.length} trong {PROBLEMS.length} bài tập
             </span>
-            <span>Nhấn vào tiêu đề bài để mở IDE soạn thảo &amp; chấm thử ngay</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="flex size-7 cursor-pointer items-center justify-center rounded-lg border border-line text-muted hover:bg-surface disabled:opacity-40"
+              >
+                <ChevronLeft className="size-3.5" />
+              </button>
+              {[1, 2, 3].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setPage(n)}
+                  className={cn(
+                    "flex size-7 cursor-pointer items-center justify-center rounded-lg text-xs font-medium transition-colors",
+                    page === n
+                      ? "bg-primary text-primary-fg"
+                      : "border border-line bg-card text-muted hover:bg-surface",
+                  )}
+                >
+                  {n}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(3, p + 1))}
+                className="flex size-7 cursor-pointer items-center justify-center rounded-lg border border-line text-muted hover:bg-surface"
+              >
+                <ChevronRight className="size-3.5" />
+              </button>
+            </div>
           </div>
         </Card>
 
-        {/* Right Sidebar */}
+        {/* Right Column: Daily Challenge (Deep Forest) + Roadmap Card */}
         <div className="space-y-5">
-          {/* Kỳ thi đang diễn ra */}
-          <Card className="overflow-hidden border-warning/30 bg-gradient-to-b from-warning/8 via-card to-card">
-            <CardHeader
-              icon={<Trophy className="text-warning" />}
-              title="Kỳ thi đang diễn ra"
-              description="Phòng thi trực tuyến có giám sát"
-              action={
-                <Badge tone="warning" dot className="font-mono">
-                  FROZEN
-                </Badge>
-              }
-            />
-            <CardBody className="space-y-3.5">
-              <div>
-                <div className="text-base font-semibold text-fg">ICPC Mock Contest 2026</div>
-                <p className="mt-1 text-xs leading-relaxed text-muted">
-                  Kỳ thi thử chuẩn ACM-ICPC toàn trường. Bảng xếp hạng đang đóng băng 60 phút cuối để giữ kịch tính.
-                </p>
-              </div>
+          {/* Deep Forest Daily Challenge Card */}
+          <div className="rounded-2xl bg-[#103b30] p-6 text-white shadow-sm">
+            <div className="text-[11px] font-semibold tracking-wider text-[#95e2c6] uppercase">
+              THỬ THÁCH HÔM NAY
+            </div>
+            <h2 className="mt-2.5 text-xl leading-snug font-bold tracking-tight">
+              Một bài toán nhỏ.
+              <br />
+              Một ý tưởng lớn.
+            </h2>
 
-              <div className="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface/80 p-2.5 text-xs">
-                <div>
-                  <div className="text-subtle">Thí sinh tham gia</div>
-                  <div className="mt-0.5 flex items-center gap-1 font-medium text-fg">
-                    <Users className="size-3.5 text-primary" />
-                    248 sinh viên
+            <div className="mt-4 text-sm font-medium text-white/90">
+              {dailyChallenge?.title ?? "Valid Palindrome"}
+            </div>
+
+            <div className="mt-2.5 flex items-center gap-2.5 text-xs">
+              <span className="rounded-md bg-white/15 px-2 py-0.5 font-medium text-[#b9f3dd]">
+                {dailyChallenge ? DIFFICULTY_LABEL[dailyChallenge.difficulty] : "Dễ"}
+              </span>
+              <span className="text-white/70">+30 điểm</span>
+            </div>
+
+            <Link
+              href={`/problems/${dailyChallenge?.id ?? "P001"}`}
+              className="mt-5 inline-flex h-10 items-center gap-2 rounded-xl bg-[#d6f3e8] px-4 text-sm font-semibold text-[#103b30] transition-colors hover:bg-[#c5ecdd]"
+            >
+              Bắt đầu thử thách
+              <ArrowRight className="size-4" />
+            </Link>
+          </div>
+
+          {/* Learning Roadmap Card */}
+          <Card className="p-5">
+            <div className="text-base font-bold text-fg">Lộ trình của bạn</div>
+            <div className="mt-1 text-xs text-muted">Nền tảng thuật toán</div>
+
+            <div className="mt-3.5">
+              <Progress value={12} max={20} tone="primary" className="h-1.5" />
+              <div className="mt-2 text-xs font-medium text-primary">12 / 20 bài đã hoàn thành</div>
+            </div>
+
+            <div className="mt-4 space-y-3 border-t border-line pt-4">
+              {roadmapItems.map((item) => {
+                const completed = item.done >= item.total;
+                return (
+                  <div key={item.index} className="flex items-center justify-between text-xs">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-subtle">{item.index}</span>
+                      <span className="font-medium text-fg">{item.title}</span>
+                    </div>
+                    <span className={cn("font-mono", completed ? "font-semibold text-primary" : "text-muted")}>
+                      {item.done} / {item.total} {completed ? "✓" : ""}
+                    </span>
                   </div>
-                </div>
-                <div>
-                  <div className="text-subtle">Giám sát thi</div>
-                  <div className="mt-0.5 flex items-center gap-1 font-medium text-warning">
-                    <ShieldAlert className="size-3.5" />
-                    Proctoring bật
-                  </div>
-                </div>
-              </div>
+                );
+              })}
+            </div>
 
-              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="text-muted">Bộ đề:</span>
-                {["P001", "P002", "P004"].map((pid, idx) => (
-                  <Link
-                    key={pid}
-                    href={`/problems/${pid}`}
-                    className="rounded-md border border-line bg-elevated px-2 py-0.5 font-mono text-xs text-fg hover:border-primary/50 hover:text-primary"
-                  >
-                    {String.fromCharCode(65 + idx)} · {pid}
-                  </Link>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <Link
-                  href="/problems/P001"
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-fg transition-colors hover:bg-primary/90"
-                >
-                  Vào bài P001
-                  <ArrowUpRight className="size-3.5" />
-                </Link>
-                <Link
-                  href="/contests/icpc-mock-2026/scoreboard"
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-line bg-elevated px-3 text-xs font-medium text-fg transition-colors hover:border-line-strong"
-                >
-                  <Medal className="size-3.5 text-warning" />
-                  Bảng xếp hạng
-                </Link>
-              </div>
-            </CardBody>
+            <Link
+              href="/contests"
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+            >
+              Xem lộ trình &amp; kỳ thi
+              <ArrowRight className="size-3.5" />
+            </Link>
           </Card>
-
-          {/* Topic Tag Cloud */}
-          <Card>
-            <CardHeader
-              icon={<Tag />}
-              title="Chủ đề thuật toán"
-              description="Nhấn vào nhãn để lọc nhanh bài tập"
-              action={
-                selectedTag !== "ALL" ? (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTag("ALL")}
-                    className="text-xs font-medium text-primary hover:underline"
-                  >
-                    Bỏ chọn
-                  </button>
-                ) : null
-              }
-            />
-            <CardBody>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedTag("ALL")}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
-                    selectedTag === "ALL"
-                      ? "border-primary/50 bg-primary/15 text-primary"
-                      : "border-line bg-surface text-muted hover:border-line-strong hover:text-fg",
-                  )}
-                >
-                  Tất cả
-                  <span className="rounded bg-elevated px-1.5 py-0.2 font-mono text-[10px] text-muted">
-                    {PROBLEMS.length}
-                  </span>
-                </button>
-                {tagCounts.map(([tag, count]) => {
-                  const active = selectedTag === tag;
-                  return (
-                    <button
-                      key={tag}
-                      type="button"
-                      onClick={() => setSelectedTag(active ? "ALL" : tag)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
-                        active
-                          ? "border-primary/50 bg-primary/15 text-primary"
-                          : "border-line bg-surface text-muted hover:border-line-strong hover:text-fg",
-                      )}
-                    >
-                      <span>{tag}</span>
-                      <span
-                        className={cn(
-                          "rounded px-1.5 py-0.2 font-mono text-[10px]",
-                          active ? "bg-primary/20 text-primary" : "bg-elevated text-subtle",
-                        )}
-                      >
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </CardBody>
-          </Card>
-
-          {/* Chú thích thể thức chấm */}
-          <Callout tone="info" title="Cơ chế chấm ACM vs IOI">
-            <b>ACM-ICPC</b> yêu cầu đúng toàn bộ test ẩn và dừng sớm ngay tại test sai đầu tiên.{" "}
-            <b>IOI Subtask</b> chấm hết các nhóm ràng buộc để ghi nhận điểm thành phần từng phần.
-          </Callout>
         </div>
       </div>
     </div>
