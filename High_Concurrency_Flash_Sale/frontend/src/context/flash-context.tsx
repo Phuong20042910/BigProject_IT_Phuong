@@ -12,12 +12,8 @@ import {
   INITIAL_LIVE_FEED,
   INITIAL_ORDERS,
   INITIAL_ORPHAN_TRANSACTIONS,
-<<<<<<< HEAD
-} from "@/data/mock-data";
-=======
   INITIAL_WEBHOOK_LOGS,
-} from "@/lib/mock-data";
->>>>>>> origin/main
+} from "@/data/mock-data";
 import {
   AttendeeInfo,
   BlacklistedIpEntry,
@@ -35,13 +31,8 @@ import {
   VoucherItem,
   WebhookIpnLog,
 } from "@/lib/types";
-<<<<<<< HEAD
-import { INITIAL_VOUCHERS, quoteVoucher, type DemoVoucher } from "@/features/vouchers/demo-vouchers";
+import { INITIAL_VOUCHERS, quoteCheckoutVoucher, type DemoVoucher } from "@/features/vouchers/demo-vouchers";
 import { DEMO_CUSTOMER_ID, readDemoProfileName, saveDemoProfileName } from "@/features/auth/demo-auth";
-=======
-import { INITIAL_VOUCHERS, quoteCheckoutVoucher, type DemoVoucher } from "@/lib/demo-vouchers";
-import { DEMO_CUSTOMER_ID, readDemoProfileName, saveDemoProfileName } from "@/lib/demo-auth";
->>>>>>> origin/main
 import { generateUUID } from "@/lib/utils";
 
 export interface ToastNotice {
