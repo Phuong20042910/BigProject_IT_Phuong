@@ -1,4 +1,4 @@
-import type { OrderRecord } from "@/lib/types";
+import type { OrderRecord, VoucherItem } from "@/lib/types";
 
 export interface DemoVoucher {
   code: string;
@@ -30,4 +30,30 @@ export function quoteVoucher(voucher: DemoVoucher | undefined, orders: OrderReco
   if (!remaining) return { error: "Mã ưu đãi đã hết lượt sử dụng." };
   if (total < voucher.minimum) return { error: "Đơn hàng chưa đạt giá trị tối thiểu." };
   return { discount: Math.min(voucher.discount, total) };
+}
+
+export function quoteCheckoutVoucher(
+  code: string,
+  vouchers: DemoVoucher[],
+  goldenVouchers: VoucherItem[],
+  claimedVouchers: string[],
+  orders: OrderRecord[],
+  order: OrderRecord,
+  now: number,
+): { error: string } | { discount: number } {
+  const voucher = vouchers.find((entry) => entry.code === code);
+  const golden = goldenVouchers.find((entry) => entry.code === code);
+  if (voucher || !golden) return quoteVoucher(voucher, orders, order.totalAmount, now);
+  if (!claimedVouchers.includes(code)) return { error: "Hãy nhận mã này trong kho voucher." };
+  if (orders.some((entry) => entry.status === "PAID" && entry.voucherCode === code)) {
+    return { error: "Voucher giờ vàng này đã được sử dụng." };
+  }
+  if (order.totalAmount < golden.minOrderValue) return { error: "Đơn hàng chưa đạt giá trị tối thiểu." };
+  if (golden.appliesTo !== "ALL" && golden.appliesTo !== order.itemType) {
+    return { error: "Mã không áp dụng cho loại đơn hàng này." };
+  }
+  const discount = golden.discountType === "FIXED"
+    ? golden.discountValue
+    : Math.min(golden.maxDiscount, Math.round(order.totalAmount * golden.discountValue / 100));
+  return { discount: Math.min(discount, order.totalAmount) };
 }

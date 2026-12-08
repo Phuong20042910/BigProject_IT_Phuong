@@ -169,7 +169,7 @@ export function ProblemSubmissionsTab({
               <FileCode2 className="size-3.5 text-primary" />
               Mã nguồn đã gửi ({activeSubmission.sourceCode.split("\n").length} dòng)
             </div>
-            <pre className="max-h-56 overflow-auto rounded-lg border border-line bg-[#0f131c] p-3 font-mono text-xs leading-relaxed text-fg">
+            <pre className="max-h-56 overflow-auto rounded-xl border border-line bg-[#0f1922] p-3.5 font-mono text-xs leading-relaxed text-slate-200">
               {activeSubmission.sourceCode}
             </pre>
           </div>

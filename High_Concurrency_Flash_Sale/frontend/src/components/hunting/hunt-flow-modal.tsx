@@ -306,6 +306,27 @@ export function HuntFlowModal() {
                 >
                   Xem Ví Đơn Của Tôi
                 </button>
+                {hunting.rejectCode?.includes("PHONE_EKYC_REQUIRED") ? (
+                  <button
+                    onClick={() => {
+                      closeHuntModal();
+                      router.push("/login");
+                    }}
+                    className="btn-shimmer flex-1 rounded-xl bg-gradient-to-r from-[#ff2e55] to-[#ffb800] px-4 py-3 text-sm font-black text-white"
+                  >
+                    Xác Thực SĐT & eKYC Ngay →
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      closeHuntModal();
+                      router.push("/my-tickets");
+                    }}
+                    className="flex-1 rounded-xl bg-gradient-to-r from-[#ff3b5c] to-[#8b5cf6] px-4 py-3 text-sm font-bold text-white"
+                  >
+                    Xem Ví Đơn Của Tôi
+                  </button>
+                )}
               </div>
             </div>
           )}

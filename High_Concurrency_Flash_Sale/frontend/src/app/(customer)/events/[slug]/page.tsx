@@ -4,6 +4,7 @@ import { use, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Bell,
   Calendar,
   Check,
   Eye,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
 import { InteractiveStadiumMap } from "@/components/storefront/interactive-stadium-map";
+import { SeatPickerMatrix } from "@/components/storefront/seat-picker-matrix";
 import { cn, formatNumber, formatVND } from "@/lib/utils";
 
 export default function EventDetailPage({
@@ -25,11 +27,20 @@ export default function EventDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = use(params);
-  const { events, startHuntFlow, getUserPurchasedCount, pushToast } = useFlash();
+  const {
+    events,
+    remindedIds,
+    toggleReminder,
+    startHuntFlow,
+    getUserPurchasedCount,
+    pushToast,
+  } = useFlash();
 
   const event = events.find((e) => e.slug === slug);
-  const [presaleCode, setPresaleCode] = useState("");
-  const [presaleUnlocked, setPresaleUnlocked] = useState(false);
+
+  const [selectedZoneId, setSelectedZoneId] = useState<string>();
+  const [selectedSeats, setSelectedSeats] = useState<string[]>([]);
+  const [quantity, setQuantity] = useState<number>(1);
 
   if (!event) {
     return (
@@ -51,15 +62,40 @@ export default function EventDetailPage({
     );
   }
 
+
   const defaultZone = event.zones.find((z) => z.redisStock > 0) || event.zones[0];
 
-  const [selectedZoneId, setSelectedZoneId] = useState<string>(defaultZone.id);
-  const [quantity, setQuantity] = useState<number>(1);
-
   const selectedZone =
-    event.zones.find((z) => z.id === selectedZoneId) || event.zones[0];
+    event.zones.find((z) => z.id === selectedZoneId) || defaultZone;
   const userAlreadyBought = getUserPurchasedCount(event.id);
   const remainingQuota = Math.max(0, event.maxQuotaPerUser - userAlreadyBought);
+  const isReminded = remindedIds.includes(event.id);
+
+  const handleSelectZone = (zId: string) => {
+    setSelectedZoneId(zId);
+    setSelectedSeats([]);
+  };
+
+  const handleToggleSeat = (seatLabel: string) => {
+    setSelectedSeats((prev) => {
+      if (prev.includes(seatLabel)) {
+        const next = prev.filter((s) => s !== seatLabel);
+        setQuantity(Math.max(1, next.length));
+        return next;
+      }
+      if (prev.length >= event.maxQuotaPerUser) {
+        pushToast({
+          title: `Giới hạn tối đa ${event.maxQuotaPerUser} ghế/tài khoản!`,
+          description: "Bỏ chọn 1 ghế hiện tại nếu bạn muốn đổi sang vị trí ghế khác.",
+          tone: "warning",
+        });
+        return prev;
+      }
+      const next = [...prev, seatLabel];
+      setQuantity(next.length);
+      return next;
+    });
+  };
 
   return (
     <div className="pb-12">
@@ -73,13 +109,28 @@ export default function EventDetailPage({
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b061a] via-[#110726]/80 to-[#110726]/65" />
 
         <div className="relative z-10 mx-auto max-w-7xl px-4 space-y-4">
-          <Link
-            href="/events"
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white/90 backdrop-blur-md hover:bg-white/20"
-          >
-            <ArrowLeft className="size-3.5" />
-            Quay lại danh sách Concert
-          </Link>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Link
+              href="/events"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-semibold text-white/90 backdrop-blur-md hover:bg-white/20"
+            >
+              <ArrowLeft className="size-3.5" />
+              Quay lại danh sách Concert
+            </Link>
+
+            <button
+              onClick={() => toggleReminder(event.id, event.title)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-bold transition",
+                isReminded
+                  ? "bg-amber-400 text-slate-950 shadow-lg"
+                  : "bg-white/15 text-white hover:bg-white/25"
+              )}
+            >
+              <Bell className="size-3.5" />
+              {isReminded ? "Đã đặt nhắc lịch SMS/Push" : "Nhắc lịch mở bán đợt kế tiếp"}
+            </button>
+          </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
             <span
@@ -122,14 +173,21 @@ export default function EventDetailPage({
         </div>
       </div>
 
-      {/* Main 2-Column Interactive Seat Map & Ticket Checkout Selector */}
+      {/* Main 2-Column Interactive Seat Map + Seat Matrix + Ticket Checkout Selector */}
       <div className="mx-auto mt-8 grid max-w-7xl gap-8 px-4 lg:grid-cols-12">
-        {/* Left 7 Columns: Interactive SVG Stadium Seat Map + Perks */}
+        {/* Left 7 Columns: Interactive SVG Stadium Seat Map + Row-by-Row Seat Matrix */}
         <div className="space-y-6 lg:col-span-7">
           <InteractiveStadiumMap
             zones={event.zones}
             selectedZoneId={selectedZone.id}
-            onSelectZone={(id) => setSelectedZoneId(id)}
+            onSelectZone={handleSelectZone}
+          />
+
+          <SeatPickerMatrix
+            zone={selectedZone}
+            maxPick={event.maxQuotaPerUser}
+            selectedSeats={selectedSeats}
+            onToggleSeat={handleToggleSeat}
           />
 
           {/* Event Highlights & Business Rules */}
@@ -152,7 +210,7 @@ export default function EventDetailPage({
 
         {/* Right 5 Columns: Zone Picker & Instant Redis Lua Booking Box */}
         <div className="space-y-5 lg:col-span-5">
-          {/* Purchase Quota Banner (Section 5.2 Rule #2) */}
+          {/* Purchase Quota Banner */}
           <div className="rounded-2xl border border-cyan-400/35 bg-gradient-to-r from-cyan-500/15 via-violet-500/15 to-fuchsia-500/15 p-4">
             <div className="flex items-center justify-between text-xs font-bold">
               <span className="inline-flex items-center gap-1.5 text-accent">
@@ -171,12 +229,12 @@ export default function EventDetailPage({
           </div>
 
           {/* Ticket Zone List */}
-          <div className="rounded-3xl border border-line-strong bg-surface/90 p-5 shadow-xl space-y-4">
+          <div className="sticky top-28 rounded-3xl border border-line-strong bg-surface/90 p-5 shadow-xl space-y-4">
             <h2 className="font-display text-lg font-black text-fg">
               1. Chọn Khu Vực Khán Đài / Hạng Vé
             </h2>
 
-            <div className="space-y-2.5">
+            <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
               {event.zones.map((z) => {
                 const active = selectedZone.id === z.id;
                 const soldOut = z.redisStock <= 0;
@@ -185,7 +243,7 @@ export default function EventDetailPage({
                 return (
                   <button
                     key={z.id}
-                    onClick={() => setSelectedZoneId(z.id)}
+                    onClick={() => handleSelectZone(z.id)}
                     className={cn(
                       "w-full rounded-2xl border p-3.5 text-left transition-all",
                       active
@@ -234,6 +292,25 @@ export default function EventDetailPage({
               })}
             </div>
 
+            {/* Selected Specific Seats Display */}
+            {selectedSeats.length > 0 && (
+              <div className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-3 space-y-1.5">
+                <div className="text-[11px] font-bold text-emerald-300">
+                  Ghế ngồi cụ thể đã chọn trên Ma trận:
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedSeats.map((s) => (
+                    <span
+                      key={s}
+                      className="rounded-lg bg-emerald-400 px-2.5 py-0.5 font-mono text-xs font-black text-slate-950"
+                    >
+                      {s}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Quantity Picker */}
             <div className="border-t border-line pt-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -247,9 +324,11 @@ export default function EventDetailPage({
                 </div>
                 <div className="flex items-center gap-2">
                   <button
-                    aria-label="Giảm số lượng vé"
-                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                    className="flex size-11 items-center justify-center rounded-xl border border-line bg-elevated text-fg hover:border-line-strong"
+                    onClick={() => {
+                      setSelectedSeats([]);
+                      setQuantity((q) => Math.max(1, q - 1));
+                    }}
+                    className="flex size-9 items-center justify-center rounded-xl border border-line bg-elevated text-fg hover:border-line-strong"
                   >
                     <Minus className="size-4" />
                   </button>
@@ -257,11 +336,11 @@ export default function EventDetailPage({
                     {quantity}
                   </span>
                   <button
-                    aria-label="Tăng số lượng vé"
-                    onClick={() =>
-                      setQuantity((q) => Math.min(event.maxQuotaPerUser, q + 1))
-                    }
-                    className="flex size-11 items-center justify-center rounded-xl border border-line bg-elevated text-fg hover:border-line-strong"
+                    onClick={() => {
+                      setSelectedSeats([]);
+                      setQuantity((q) => Math.min(event.maxQuotaPerUser, q + 1));
+                    }}
+                    className="flex size-9 items-center justify-center rounded-xl border border-line bg-elevated text-fg hover:border-line-strong"
                   >
                     <Plus className="size-4" />
                   </button>
@@ -288,6 +367,7 @@ export default function EventDetailPage({
                     itemType: "CONCERT_TICKET",
                     targetId: event.id,
                     zoneId: selectedZone.id,
+                    selectedSeats: selectedSeats.length > 0 ? selectedSeats : undefined,
                     quantity,
                   })
                 }

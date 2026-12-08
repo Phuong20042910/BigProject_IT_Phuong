@@ -26,6 +26,8 @@ const DASHBOARDS = {
     items: [
       { href: "/admin", label: "Tổng quan vận hành", icon: Activity },
       { href: "/admin/campaigns", label: "Chiến dịch và voucher", icon: Tag },
+      { href: "/admin/campaigns/new", label: "Tạo chiến dịch", icon: Tag },
+      { href: "/admin/webhooks", label: "Webhook", icon: Activity },
       { href: "/admin/reconciliation", label: "Đối soát giao dịch", icon: Scale },
       { href: "/admin/stress-test", label: "Kiểm thử tải", icon: Gauge },
     ],
@@ -35,6 +37,7 @@ const DASHBOARDS = {
     icon: ShieldCheck,
     items: [
       { href: "/checkin#quet-ve", label: "Quét vé", icon: QrCode },
+      { href: "/gate-scanner", label: "Máy quét vé", icon: QrCode },
       { href: "/checkin#danh-sach-ve", label: "Danh sách vé", icon: DoorOpen },
     ],
   },

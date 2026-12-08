@@ -4,15 +4,22 @@ import { usePathname, useRouter } from "next/navigation";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   CONCERT_EVENTS,
+  DEMO_USERS,
   FLASH_DEALS,
+  GOLDEN_VOUCHERS,
+  INITIAL_BLACKLISTED_IPS,
+  INITIAL_GATE_SCAN_LOGS,
   INITIAL_LIVE_FEED,
   INITIAL_ORDERS,
   INITIAL_ORPHAN_TRANSACTIONS,
+  INITIAL_WEBHOOK_LOGS,
 } from "@/lib/mock-data";
 import {
   AttendeeInfo,
+  BlacklistedIpEntry,
   ConcertEvent,
   FlashDealItem,
+  GateScanLog,
   LiveFeedNotification,
   OrderRecord,
   OrphanTransaction,
@@ -20,8 +27,11 @@ import {
   SystemTelemetry,
   UserSession,
   VatInvoiceInfo,
+  UserProfile,
+  VoucherItem,
+  WebhookIpnLog,
 } from "@/lib/types";
-import { INITIAL_VOUCHERS, quoteVoucher, type DemoVoucher } from "@/lib/demo-vouchers";
+import { INITIAL_VOUCHERS, quoteCheckoutVoucher, type DemoVoucher } from "@/lib/demo-vouchers";
 import { DEMO_CUSTOMER_ID, readDemoProfileName, saveDemoProfileName } from "@/lib/demo-auth";
 import { generateUUID } from "@/lib/utils";
 
@@ -38,6 +48,7 @@ export interface HuntingSession {
   itemType: "CONCERT_TICKET" | "FLASH_PRODUCT";
   targetId: string;
   zoneId?: string;
+  selectedSeats?: string[];
   quantity: number;
   title: string;
   subtitle: string;
@@ -60,25 +71,43 @@ interface FlashContextValue {
   updateProfileName: (name: string) => boolean;
   simulationMode: boolean;
   toggleSimulationMode: (force?: boolean) => void;
+  currentUser: UserProfile;
+  switchUserPersona: (userId: string) => void;
+  verifyPhoneAndEkyc: (phone: string) => void;
+
   events: ConcertEvent[];
   deals: FlashDealItem[];
+  goldenVouchers: VoucherItem[];
+  claimedVouchers: string[];
+  remindedIds: string[];
   orders: OrderRecord[];
   vouchers: DemoVoucher[];
   createVoucher: (voucher: Omit<DemoVoucher, "published">) => void;
   setVoucherPublished: (code: string, published: boolean) => void;
   orphans: OrphanTransaction[];
+  webhookLogs: WebhookIpnLog[];
+  blacklistedIps: BlacklistedIpEntry[];
+  gateLogs: GateScanLog[];
   telemetry: SystemTelemetry;
   liveFeed: LiveFeedNotification[];
   toasts: ToastNotice[];
   hunting: HuntingSession | null;
+  confettiBurstKey: number;
+
   dismissToast: (id: string) => void;
   pushToast: (t: Omit<ToastNotice, "id">) => void;
+  triggerConfetti: () => void;
 
-  /** Initiate ticket/deal purchase flow (Anti-Bot -> Waiting Room -> Redis Lua Atomic Lock) */
+  /** Voucher & Reminder actions */
+  claimVoucher: (code: string) => void;
+  toggleReminder: (itemId: string, title: string) => void;
+
+  /** Initiate ticket/deal purchase flow */
   startHuntFlow: (params: {
     itemType: "CONCERT_TICKET" | "FLASH_PRODUCT";
     targetId: string;
     zoneId?: string;
+    selectedSeats?: string[];
     quantity: number;
   }) => void;
   completeAntiBotChallenge: (simulateBotFail?: boolean) => void;
@@ -103,12 +132,39 @@ interface FlashContextValue {
   simulateDuplicatePaymentSpam: (orderId: string) => void;
   forceExpireOrderHold: (orderId: string) => void;
 
+  /** Gate QR Check-in Scanner actions */
+  scanTicketAtGate: (mode: "VALID_OWN" | "EXPIRED_SCREENSHOT" | "DUPLICATE_ENTRY" | "FORGED_HMAC", customOrderId?: string) => GateScanLog;
+
   /** Admin & SRE Simulation Controls */
   setTrafficMode: (mode: SystemTelemetry["trafficMode"]) => void;
   toggleFeatureDegradation: (force?: boolean) => void;
   setCircuitBreakerState: (state: SystemTelemetry["circuitBreakerState"]) => void;
   prewarmRedisStock: () => void;
   reconcileOrphanTransactions: () => void;
+  replayWebhookLog: (logId: string) => void;
+  banIpAddress: (ip: string, reason: string) => void;
+  unbanIpAddress: (ip: string) => void;
+  createNewConcertCampaign: (payload: {
+    title: string;
+    artist: string;
+    city: "TP. Hồ Chí Minh" | "Hà Nội" | "Đà Nẵng";
+    venue: string;
+    eventDate: string;
+    vipPrice: number;
+    vipStock: number;
+    gaPrice: number;
+    gaStock: number;
+    maxQuota: number;
+  }) => string;
+  createNewFlashDeal: (payload: {
+    title: string;
+    brand: string;
+    category: FlashDealItem["category"];
+    originalPrice: number;
+    flashPrice: number;
+    initialStock: number;
+    maxQuota: number;
+  }) => string;
   getUserPurchasedCount: (targetId: string) => number;
 }
 
@@ -126,10 +182,18 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     INITIAL_ORDERS.map((order) => ({ ...order, customerId: DEMO_CUSTOMER_ID }))
   );
   const [vouchers, setVouchers] = useState(INITIAL_VOUCHERS);
+  const [currentUser, setCurrentUser] = useState<UserProfile>(DEMO_USERS[0]);
+  const [goldenVouchers, setGoldenVouchers] = useState<VoucherItem[]>(GOLDEN_VOUCHERS);
+  const [claimedVouchers, setClaimedVouchers] = useState<string[]>(["CONCERT300K"]);
+  const [remindedIds, setRemindedIds] = useState<string[]>(["fd-keychron"]);
   const [orphans, setOrphans] = useState<OrphanTransaction[]>(INITIAL_ORPHAN_TRANSACTIONS);
+  const [webhookLogs, setWebhookLogs] = useState<WebhookIpnLog[]>(INITIAL_WEBHOOK_LOGS);
+  const [blacklistedIps, setBlacklistedIps] = useState<BlacklistedIpEntry[]>(INITIAL_BLACKLISTED_IPS);
+  const [gateLogs, setGateLogs] = useState<GateScanLog[]>(INITIAL_GATE_SCAN_LOGS);
   const [liveFeed, setLiveFeed] = useState<LiveFeedNotification[]>(INITIAL_LIVE_FEED);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
   const [hunting, setHunting] = useState<HuntingSession | null>(null);
+  const [confettiBurstKey, setConfettiBurstKey] = useState<number>(0);
 
   const [telemetry, setTelemetry] = useState<SystemTelemetry>({
     currentRps: 7420,
@@ -148,6 +212,10 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     circuitBreakerState: "CLOSED",
     trafficMode: "NORMAL",
   });
+
+  const triggerConfetti = useCallback(() => {
+    setConfettiBurstKey((prev) => prev + 1);
+  }, []);
 
   const pushToast = useCallback((t: Omit<ToastNotice, "id">) => {
     const id = generateUUID();
@@ -235,6 +303,88 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const switchUserPersona = useCallback(
+    (userId: string) => {
+      const found = DEMO_USERS.find((u) => u.id === userId);
+      if (!found) return;
+      setCurrentUser(found);
+      pushToast({
+        title: `👤 Đã chuyển sang tài khoản: ${found.fullName}`,
+        description: `Vai trò: ${found.memberTier} · Trạng thái SĐT/eKYC: ${
+          found.phoneVerified ? "Đã xác thực" : "Chưa xác thực"
+        }`,
+        tone: "info",
+      });
+    },
+    [pushToast]
+  );
+
+  const verifyPhoneAndEkyc = useCallback(
+    (phone: string) => {
+      setCurrentUser((prev) => ({
+        ...prev,
+        phone: phone || "0988123456",
+        phoneVerified: true,
+        ekycVerified: true,
+        trustScore: 98,
+        role: prev.role === "UNVERIFIED_BUYER" ? "VIP_BUYER" : prev.role,
+        memberTier: "DIAMOND HUNTER",
+      }));
+      triggerConfetti();
+      pushToast({
+        title: "✅ Định danh SĐT OTP & eKYC hoàn tất!",
+        description:
+          "Tài khoản của bạn đã mở khóa hạn mức Purchase Quota để săn vé Concert & Siêu Flash Sale!",
+        tone: "success",
+      });
+    },
+    [pushToast, triggerConfetti]
+  );
+
+  const claimVoucher = useCallback(
+    (code: string) => {
+      if (claimedVouchers.includes(code)) {
+        pushToast({
+          title: "Mã ưu đãi đã nằm trong Ví của bạn!",
+          description: `Bạn có thể áp dụng mã ${code} ngay tại bước Thanh toán đơn hàng.`,
+          tone: "info",
+        });
+        return;
+      }
+      if (!goldenVouchers.some((voucher) => voucher.code === code && voucher.redisStock > 0)) return;
+      setGoldenVouchers((prev) =>
+        prev.map((v) =>
+          v.code === code && v.redisStock > 0 ? { ...v, redisStock: v.redisStock - 1 } : v
+        )
+      );
+      setClaimedVouchers((prev) => [...prev, code]);
+      triggerConfetti();
+      pushToast({
+        title: `🎉 Đã cướp mã ${code} thành công trong 1.4ms!`,
+        description: "Redis Lua đã trừ tồn kho Coupon và lưu mã vào Ví Voucher của bạn.",
+        tone: "success",
+      });
+    },
+    [claimedVouchers, goldenVouchers, pushToast, triggerConfetti]
+  );
+
+  const toggleReminder = useCallback(
+    (itemId: string, title: string) => {
+      setRemindedIds((prev) => {
+        const exists = prev.includes(itemId);
+        pushToast({
+          title: exists ? "🔕 Đã tắt nhắc lịch mở bán" : "🔔 Đã bật nhắc lịch trước giờ mở bán 5 phút!",
+          description: exists
+            ? `Đã hủy thông báo cho ${title}`
+            : `Hệ thống sẽ bắn SMS/Push cho ${currentUser.phone} trước khi mở cổng ${title}.`,
+          tone: exists ? "info" : "success",
+        });
+        return exists ? prev.filter((x) => x !== itemId) : [...prev, itemId];
+      });
+    },
+    [currentUser.phone, pushToast]
+  );
+
   const getUserPurchasedCount = useCallback(
     (targetId: string) => {
       return orders
@@ -258,7 +408,6 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
           if (ord.status !== "PENDING_PAYMENT") return ord;
           changed = true;
           if (ord.holdSecondsLeft <= 1) {
-            // Trigger Stock Rollback in Redis!
             if (ord.itemType === "CONCERT_TICKET" && ord.zoneId) {
               setEvents((evts) =>
                 evts.map((e) =>
@@ -321,7 +470,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(timer);
   }, []);
 
-  // Live background telemetry jitter so RPS, Queue & Stock feel authentically alive
+  // Live background telemetry jitter
   useEffect(() => {
     const interval = setInterval(() => {
       setTelemetry((prev) => {
@@ -444,11 +593,13 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
       itemType,
       targetId,
       zoneId,
+      selectedSeats,
       quantity,
     }: {
       itemType: "CONCERT_TICKET" | "FLASH_PRODUCT";
       targetId: string;
       zoneId?: string;
+      selectedSeats?: string[];
       quantity: number;
     }) => {
       if (!user) {
@@ -484,7 +635,6 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         const zone = evt?.zones.find((z) => z.id === zoneId) || evt?.zones[0];
         if (!evt || !zone) return;
 
-        // Check Quota (Section 3.1 & 5.2)
         const alreadyBought = getUserPurchasedCount(evt.id);
         if (alreadyBought + quantity > evt.maxQuotaPerUser) {
           setHunting({
@@ -502,7 +652,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
             queuePosition: 0,
             initialQueuePosition: 0,
             rejectCode: "LUA RETURN -1 · QUOTA_EXCEEDED",
-            rejectReason: `Quy tắc Purchase Quota: Mỗi định danh (User + SĐT) chỉ được mua tối đa ${evt.maxQuotaPerUser} vé cho sự kiện này (Bạn đã giữ/mua ${alreadyBought} vé).`,
+            rejectReason: `Quy tắc Purchase Quota: Mỗi định danh (${user.phone}) chỉ được mua tối đa ${evt.maxQuotaPerUser} vé cho sự kiện này (Đã giữ/mua ${alreadyBought} vé).`,
           });
           return;
         }
@@ -540,9 +690,14 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
           itemType,
           targetId,
           zoneId: zone.id,
+          selectedSeats,
           quantity,
           title: evt.title,
-          subtitle: `${zone.name} · Số lượng: ${quantity} vé`,
+          subtitle: `${zone.name} · ${
+            selectedSeats && selectedSeats.length > 0
+              ? `Ghế: ${selectedSeats.join(", ")}`
+              : `Số lượng: ${quantity} vé`
+          }`,
           unitPrice: zone.price,
           image: evt.bannerImage,
           idempotencyKey: generateUUID(),
@@ -618,26 +773,24 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     [deals, events, getUserPurchasedCount, pathname, router, telemetry.circuitBreakerState, telemetry.trafficMode, user]
   );
 
-  // Progress Virtual Waiting Room (Leaky Bucket 500 users/sec) -> Redis Lua Lock -> Order Created!
   useEffect(() => {
     if (!hunting || hunting.step !== "WAITING_ROOM") return;
 
     const timer = setInterval(() => {
       setHunting((prev) => {
         if (!prev || prev.step !== "WAITING_ROOM") return prev;
-        const stepDrop = Math.floor(240 + Math.random() * 190);
+        const stepDrop = Math.floor(260 + Math.random() * 190);
         const nextPos = Math.max(0, prev.queuePosition - stepDrop);
         if (nextPos === 0) {
           return { ...prev, queuePosition: 0, step: "REDIS_LUA_LOCK" };
         }
         return { ...prev, queuePosition: nextPos };
       });
-    }, 550);
+    }, 520);
 
     return () => clearInterval(timer);
   }, [hunting?.step]);
 
-  // Execute Atomic Redis Lua Stock Decrement & Create PENDING_PAYMENT Order
   useEffect(() => {
     if (!user || !hunting || hunting.step !== "REDIS_LUA_LOCK") return;
 
@@ -663,10 +816,14 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
           )
         );
 
-        const seatCodes = Array.from({ length: hunting.quantity }, (_, idx) => {
-          const num = Math.floor(100 + Math.random() * 899);
-          return `${zone?.code || "VIP"}-${num + idx}`;
-        });
+        const seatCodes =
+          hunting.selectedSeats && hunting.selectedSeats.length > 0
+            ? hunting.selectedSeats
+            : Array.from({ length: hunting.quantity }, (_, idx) => {
+                const rowChar = ["A", "B", "C", "D"][idx % 4];
+                const num = String(Math.floor(1 + Math.random() * 12)).padStart(2, "0");
+                return `${zone?.code || "VIP"} · Hàng ${rowChar}-${num}`;
+              });
 
         const newOrder: OrderRecord = {
           id: newOrderId,
@@ -724,6 +881,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         setOrders((prev) => [newOrder, ...prev]);
       }
 
+      triggerConfetti();
       setLiveFeed((feed) => [
         {
           id: generateUUID(),
@@ -746,10 +904,10 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
             }
           : null
       );
-    }, 950);
+    }, 900);
 
     return () => clearTimeout(timeout);
-  }, [events, hunting, user]);
+  }, [events, hunting, triggerConfetti, user]);
 
   const completeAntiBotChallenge = useCallback((simulateBotFail?: boolean) => {
     if (simulateBotFail) {
@@ -815,7 +973,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
 
           let discount = 0;
           if (extras?.voucherCode) {
-            const quote = quoteVoucher(vouchers.find((voucher) => voucher.code === extras.voucherCode), prev, ord.totalAmount, Date.now());
+            const quote = quoteCheckoutVoucher(extras.voucherCode, vouchers, goldenVouchers, claimedVouchers, prev, ord, Date.now());
             if ("error" in quote) {
               pushToast({ title: "Chưa thể thanh toán", description: quote.error, tone: "warning" });
               return ord;
@@ -824,11 +982,36 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
           }
           const finalTotal = Math.max(0, ord.totalAmount - discount);
 
+          triggerConfetti();
           pushToast({
             title: "🎉 Thanh toán thành công & Phát hành E-Ticket!",
             description: `Xác nhận đơn ${ord.id}. Vé điện tử Hologram đã sẵn sàng trong Ví vé của bạn!`,
             tone: "success",
           });
+
+          setWebhookLogs((logs) => [
+            {
+              id: `wh-${Date.now().toString().slice(-4)}`,
+              receivedAt: new Date().toTimeString().slice(0, 8),
+              gateway: method === "MOMO_WALLET" ? "MoMo" : method === "ZALOPAY" ? "ZaloPay" : "VNPay",
+              orderId: ord.id,
+              idempotencyKey: ord.idempotencyKey,
+              amount: ord.totalAmount,
+              hmacVerified: true,
+              httpStatus: 200,
+              processingMs: 2.9,
+              resultNote: "Webhook IPN hợp lệ · Chốt đơn PAID & phát hành E-Ticket QR động",
+              replayCount: 0,
+              rawPayload: {
+                txnRef: ord.id,
+                amount: ord.totalAmount,
+                method,
+                status: "SUCCESS_00",
+                hmacSha512: "verified_98af21c0...44e1",
+              },
+            },
+            ...logs,
+          ]);
 
           return {
             ...ord,
@@ -847,7 +1030,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         })
       );
     },
-    [pushToast, vouchers]
+    [claimedVouchers, goldenVouchers, pushToast, triggerConfetti, vouchers]
   );
 
   const cancelOrderHold = useCallback(
@@ -997,6 +1180,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
           };
         })
       );
+      triggerConfetti();
       pushToast({
         title: "✅ Đã chặn 4/5 request bấm lặp (Idempotency Verified!)",
         description:
@@ -1004,7 +1188,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         tone: "success",
       });
     },
-    [pushToast]
+    [pushToast, triggerConfetti]
   );
 
   const forceExpireOrderHold = useCallback(
@@ -1062,6 +1246,94 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     [pushToast]
   );
 
+  const scanTicketAtGate = useCallback(
+    (
+      mode: "VALID_OWN" | "EXPIRED_SCREENSHOT" | "DUPLICATE_ENTRY" | "FORGED_HMAC",
+      customOrderId?: string
+    ): GateScanLog => {
+      const targetTicket =
+        orders.find((o) => o.status === "PAID" && o.itemType === "CONCERT_TICKET" && (!customOrderId || o.id === customOrderId));
+
+      const nowStr = new Date().toTimeString().slice(0, 8);
+      let entry: GateScanLog;
+
+      if (mode === "VALID_OWN" && targetTicket) {
+        if (targetTicket.checkedInAt || targetTicket.ticketStatus === "TRANSFERRED") {
+          entry = {
+            id: generateUUID(),
+            scannedAt: nowStr,
+            ticketCode: targetTicket.id,
+            holderName: currentUser.fullName,
+            eventTitle: targetTicket.title,
+            seatInfo: (targetTicket.seatCodes || ["VIP #01"]).join(", "),
+            gateName: targetTicket.gate || "CỔNG FAST-TRACK A1",
+            verdict: "ALREADY_CHECKED_IN",
+            message: targetTicket.ticketStatus === "TRANSFERRED"
+              ? "Vé đã chuyển nhượng. Hãy dùng mã vé mới."
+              : `CẢNH BÁO QUÉT TRÙNG: Vé này đã được check-in lúc ${targetTicket.checkedInAt}!`,
+          };
+        } else {
+          setOrders((prev) =>
+            prev.map((o) => (o.id === targetTicket.id ? { ...o, checkedInAt: nowStr, checkedInGate: targetTicket.gate || "CỔNG FAST-TRACK A1", ticketStatus: "CHECKED_IN" } : o))
+          );
+          triggerConfetti();
+          entry = {
+            id: generateUUID(),
+            scannedAt: nowStr,
+            ticketCode: targetTicket.id,
+            holderName: currentUser.fullName,
+            eventTitle: targetTicket.title,
+            seatInfo: (targetTicket.seatCodes || ["VIP #01"]).join(", "),
+            gateName: targetTicket.gate || "CỔNG FAST-TRACK A1",
+            verdict: "VALID_ADMITTED",
+            message: "XÁC THỰC THÀNH CÔNG (0.4ms) · Token TOTP 30s hợp lệ · Mời khán giả qua cổng!",
+          };
+        }
+      } else if (mode === "EXPIRED_SCREENSHOT") {
+        entry = {
+          id: generateUUID(),
+          scannedAt: nowStr,
+          ticketCode: "ORD-2026-SCREENSHOT",
+          holderName: "Khách mua lại ảnh chụp QR chợ đen",
+          eventTitle: "ANH TRAI SAY HI — CONCERT",
+          seatInfo: "SVIP-PIT · Hàng A-09",
+          gateName: "CỔNG FAST-TRACK A1",
+          verdict: "EXPIRED_SCREENSHOT_QR",
+          message:
+            "CHẶN TẠI CỔNG: Mã QR tĩnh đã quá hạn chu kỳ 30 giây! Vui lòng mở trực tiếp Ví E-Ticket trên ứng dụng.",
+        };
+      } else if (mode === "DUPLICATE_ENTRY") {
+        entry = {
+          id: generateUUID(),
+          scannedAt: nowStr,
+          ticketCode: "ORD-2026-88105",
+          holderName: "Võ Hoàng Yến (Quét lần 2)",
+          eventTitle: "ANH TRAI SAY HI — CONCERT",
+          seatInfo: "SVIP-PIT · Hàng A-03",
+          gateName: "CỔNG FAST-TRACK A1",
+          verdict: "ALREADY_CHECKED_IN",
+          message: "CHẶN VÉ DÙNG LẠI: Vé đã qua cổng lúc 18:42:10 — Không cho phép người thứ 2 vào sân!",
+        };
+      } else {
+        entry = {
+          id: generateUUID(),
+          scannedAt: nowStr,
+          ticketCode: "FAKE-QR-99912",
+          holderName: "Đối tượng dùng QR tự chế",
+          eventTitle: "RAVOLUTION FESTIVAL",
+          seatInfo: "SKY-VIP",
+          gateName: "CỔNG NEON GATE B",
+          verdict: "INVALID_HMAC_FORGERY",
+          message: "BÁO ĐỘNG ĐỎ: Chữ ký số Ed25519/HMAC không khớp dữ liệu gốc của hệ thống!",
+        };
+      }
+
+      setGateLogs((prev) => [entry, ...prev]);
+      return entry;
+    },
+    [currentUser.fullName, orders, triggerConfetti]
+  );
+
   const prewarmRedisStock = useCallback(() => {
     setEvents((prev) =>
       prev.map((e) => ({
@@ -1078,10 +1350,16 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         redisStock: Math.max(d.redisStock, Math.floor(d.initialStock * 0.25)),
       }))
     );
+    setGoldenVouchers((prev) =>
+      prev.map((v) => ({
+        ...v,
+        redisStock: Math.max(v.redisStock, Math.floor(v.initialStock * 0.3)),
+      }))
+    );
     pushToast({
       title: "🚀 Pre-warm Stock lên Redis Cluster hoàn tất!",
       description:
-        "Đã nạp bổ sung tồn kho tất cả sự kiện & Flash Sale lên RAM Redis, sẵn sàng đón 15.000 RPS!",
+        "Đã nạp bổ sung tồn kho tất cả Concert, Flash Sale & Kho Voucher lên RAM Redis!",
       tone: "success",
     });
   }, [pushToast]);
@@ -1105,13 +1383,216 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         };
       })
     );
+    triggerConfetti();
     pushToast({
       title: "⚖️ Đối soát 3 bên & Auto-Refund hoàn tất (Δ Stock = 0)!",
       description:
         "Đã xử lý 3 giao dịch mồ côi: 1 đơn cấp bù vé thành công, 2 đơn hoàn tiền tự động kèm email xin lỗi khách hàng.",
       tone: "success",
     });
-  }, [pushToast]);
+  }, [pushToast, triggerConfetti]);
+
+  const replayWebhookLog = useCallback(
+    (logId: string) => {
+      setWebhookLogs((prev) =>
+        prev.map((log) => {
+          if (log.id !== logId) return log;
+          if (!log.hmacVerified) return log;
+          return {
+            ...log,
+            httpStatus: 409,
+            processingMs: 0.9,
+            replayCount: log.replayCount + 1,
+            resultNote: `Replay lần #${log.replayCount + 1}: Redis Idempotency Key HIT (0.9ms) · Chặn ghi trùng Database thành công!`,
+          };
+        })
+      );
+      pushToast({
+        title: "🔁 Đã bắn lại (Replay) Webhook IPN!",
+        description:
+          "Redis phát hiện Idempotency-Key đã xử lý trước đó -> Trả kết quả an toàn trong 0.9ms mà không cộng tiền/phát vé 2 lần!",
+        tone: "info",
+      });
+    },
+    [pushToast]
+  );
+
+  const banIpAddress = useCallback(
+    (ip: string, reason: string) => {
+      if (!ip.trim()) return;
+      setBlacklistedIps((prev) => [
+        {
+          ip: ip.trim(),
+          asn: "Manual WAF Rule",
+          rate: "Blocked",
+          clickMs: "--",
+          reason: reason || "Chặn thủ công bởi SRE Admin",
+          blockedAt: new Date().toTimeString().slice(0, 8),
+        },
+        ...prev,
+      ]);
+      pushToast({
+        title: `🛡️ Đã đưa IP ${ip} vào Blacklist 24h!`,
+        description: "Rule đã được đồng bộ tức thì lên Cloudflare WAF & Nginx Gateway.",
+        tone: "warning",
+      });
+    },
+    [pushToast]
+  );
+
+  const unbanIpAddress = useCallback(
+    (ip: string) => {
+      setBlacklistedIps((prev) => prev.filter((item) => item.ip !== ip));
+      pushToast({
+        title: `Đã gỡ chặn IP ${ip}`,
+        description: "Địa chỉ IP có thể truy cập lại qua cổng kiểm tra mCaptcha.",
+        tone: "info",
+      });
+    },
+    [pushToast]
+  );
+
+  const createNewConcertCampaign = useCallback(
+    (payload: {
+      title: string;
+      artist: string;
+      city: "TP. Hồ Chí Minh" | "Hà Nội" | "Đà Nẵng";
+      venue: string;
+      eventDate: string;
+      vipPrice: number;
+      vipStock: number;
+      gaPrice: number;
+      gaStock: number;
+      maxQuota: number;
+    }): string => {
+      const slug =
+        payload.title
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)/g, "") +
+        "-" +
+        Math.floor(100 + Math.random() * 899);
+
+      const newEvt: ConcertEvent = {
+        id: `evt-${Date.now().toString().slice(-4)}`,
+        slug,
+        title: payload.title.toUpperCase(),
+        subtitle: "Sự kiện vừa được Ban tổ chức khởi tạo & Pre-warm trực tiếp lên Redis Cluster",
+        artist: payload.artist,
+        category: "VPOP_CONCERT",
+        categoryLabel: "New Live Event",
+        city: payload.city,
+        venue: payload.venue,
+        eventDate: payload.eventDate,
+        saleStartLabel: "Vừa mở bán Live 🔥",
+        saleStatus: "HIGH_DEMAND",
+        bannerImage:
+          "https://images.unsplash.com/photo-1470229722913-7c0e2dbbafd3?auto=format&fit=crop&w=1200&q=80",
+        stageImage:
+          "https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?auto=format&fit=crop&w=1200&q=80",
+        accentFrom: "#ff2e55",
+        accentTo: "#8b5cf6",
+        liveViewers: 4250,
+        maxQuotaPerUser: payload.maxQuota,
+        antiScalpingLevel: "STRICT_MCAPTCHA",
+        highlights: [
+          "Đã Pre-warm 100% tồn kho lên RAM Redis 7 Cluster",
+          "Bảo vệ chống Bot mCaptcha & Phòng chờ ảo FIFO",
+          "Phát hành vé Hologram E-Ticket QR xoay vòng 30s",
+        ],
+        zones: [
+          {
+            id: `z-svip-${Date.now()}`,
+            name: "SVIP FRONT STAGE",
+            code: "SVIP",
+            price: payload.vipPrice,
+            initialStock: payload.vipStock,
+            redisStock: payload.vipStock,
+            color: "#ff2e55",
+            perks: ["Sát sân khấu", "Lối vào ưu tiên Fast-Track", "Lightstick LED"],
+            mapRegion: "SVIP_PIT",
+          },
+          {
+            id: `z-fz-${Date.now()}`,
+            name: "FANZONE / GENERAL ADMISSION",
+            code: "FANZONE",
+            price: payload.gaPrice,
+            initialStock: payload.gaStock,
+            redisStock: payload.gaStock,
+            color: "#8b5cf6",
+            perks: ["Khu vực trung tâm", "Vòng tay phát sáng"],
+            mapRegion: "FANZONE",
+          },
+        ],
+      };
+
+      setEvents((prev) => [newEvt, ...prev]);
+      triggerConfetti();
+      pushToast({
+        title: "🚀 Đã phát hành Concert & Pre-warm lên Redis!",
+        description: `${newEvt.title} đã sẵn sàng đón 15.000 RPS trên Storefront!`,
+        tone: "success",
+      });
+      return slug;
+    },
+    [pushToast, triggerConfetti]
+  );
+
+  const createNewFlashDeal = useCallback(
+    (payload: {
+      title: string;
+      brand: string;
+      category: FlashDealItem["category"];
+      originalPrice: number;
+      flashPrice: number;
+      initialStock: number;
+      maxQuota: number;
+    }): string => {
+      const id = `fd-${Date.now().toString().slice(-5)}`;
+      const discountPercent = Math.max(
+        5,
+        Math.round(((payload.originalPrice - payload.flashPrice) / payload.originalPrice) * 100)
+      );
+
+      const newDeal: FlashDealItem = {
+        id,
+        title: payload.title,
+        brand: payload.brand,
+        category: payload.category,
+        slotId: "SLOT_00",
+        image:
+          "https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&w=900&q=80",
+        originalPrice: payload.originalPrice,
+        flashPrice: payload.flashPrice,
+        discountPercent,
+        initialStock: payload.initialStock,
+        redisStock: payload.initialStock,
+        maxQuotaPerUser: payload.maxQuota,
+        badgeText: `MỚI LÊN KỆ -${discountPercent}%`,
+        specs: ["Pre-warmed Redis RAM", "Giữ giá 10 phút", `Tối đa ${payload.maxQuota} suất/SĐT`],
+        description:
+          "Chiến dịch Flash Sale vừa được khởi tạo từ Admin Command Center và nạp thẳng lên Redis Cluster.",
+        priceHistory30d: [
+          payload.originalPrice,
+          payload.originalPrice,
+          Math.round(payload.originalPrice * 0.95),
+          payload.flashPrice,
+        ],
+      };
+
+      setDeals((prev) => [newDeal, ...prev]);
+      triggerConfetti();
+      pushToast({
+        title: "⚡ Đã mở bán Deal Flash Sale mới!",
+        description: `${newDeal.title} (${newDeal.initialStock} suất) đã lên sóng Giờ Vàng!`,
+        tone: "success",
+      });
+      return id;
+    },
+    [pushToast, triggerConfetti]
+  );
 
   return (
     <FlashContext.Provider
@@ -1127,16 +1608,29 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         updateProfileName,
         simulationMode,
         toggleSimulationMode,
+        currentUser,
+        switchUserPersona,
+        verifyPhoneAndEkyc,
         events,
         deals,
+        goldenVouchers,
+        claimedVouchers,
+        remindedIds,
         orders,
         orphans,
+        webhookLogs,
+        blacklistedIps,
+        gateLogs,
         telemetry,
         liveFeed,
         toasts,
         hunting,
+        confettiBurstKey,
         dismissToast,
         pushToast,
+        triggerConfetti,
+        claimVoucher,
+        toggleReminder,
         startHuntFlow,
         completeAntiBotChallenge,
         closeHuntModal,
@@ -1146,11 +1640,17 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         checkInTicket,
         simulateDuplicatePaymentSpam,
         forceExpireOrderHold,
+        scanTicketAtGate,
         setTrafficMode,
         toggleFeatureDegradation,
         setCircuitBreakerState,
         prewarmRedisStock,
         reconcileOrphanTransactions,
+        replayWebhookLog,
+        banIpAddress,
+        unbanIpAddress,
+        createNewConcertCampaign,
+        createNewFlashDeal,
         getUserPurchasedCount,
       }}
     >

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { FlashProvider } from "@/context/flash-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer, LiveChaosControlBar, ToastStack } from "@/components/layout/toast-and-dock";
+import { ConfettiCelebration } from "@/components/layout/confetti-celebration";
 import { HuntFlowModal } from "@/components/hunting/hunt-flow-modal";
 import "./globals.css";
 
@@ -36,6 +37,7 @@ export default function RootLayout({
           <main className="min-w-0 flex-1">{children}</main>
           <Footer />
           <HuntFlowModal />
+          <ConfettiCelebration />
           <ToastStack />
           <LiveChaosControlBar />
         </FlashProvider>

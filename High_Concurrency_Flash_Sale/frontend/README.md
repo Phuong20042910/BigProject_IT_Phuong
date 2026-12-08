@@ -33,6 +33,14 @@ Hai lệnh trên kiểm tra route và TypeScript. Bảng Benchmark trên giao di
 
 Các Route Group nằm trong `src/app`. Dashboard dùng [sidebar theo vai trò](src/components/dashboard/role-dashboard.tsx) và có nút **Đăng xuất**. Trên điện thoại, sidebar thu gọn, menu công khai nằm dưới và form tài khoản xếp nút gửi OTP bên dưới ô nhập. CSS có vùng an toàn cho màn hình có tai thỏ và hỗ trợ giảm chuyển động.
 
+### Màn hình bổ sung từ nhánh main
+
+- `/vouchers` có kho voucher giờ vàng. Mã đã nhận có thể áp tại checkout cùng quy trình xem trước và xác nhận giá.
+- `/flash-sale/[id]` hiển thị chi tiết ưu đãi. Trang sự kiện có sơ đồ chọn ghế và nút nhắc lịch.
+- `/admin/campaigns/new` mô phỏng tạo chiến dịch và `/admin/webhooks` mô phỏng IPN.
+- `/gate-scanner` có các kịch bản quét mẫu. Check-in thành công cập nhật trạng thái dùng chung với `/checkin`.
+- `/demo-personas` mô phỏng các hồ sơ và bước eKYC. Đăng nhập theo vai trò dùng `/login`.
+
 ## Thử các luồng chính
 
 1. Mở `/` với tư cách khách vãng lai. Xem sự kiện hoặc ưu đãi, rồi bấm săn vé để mở đăng nhập nếu chưa có phiên.

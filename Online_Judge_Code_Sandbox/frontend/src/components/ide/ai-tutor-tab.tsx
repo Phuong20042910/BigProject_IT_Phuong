@@ -108,7 +108,7 @@ export function AiTutorTab({
   if (contestMode) {
     return (
       <div className="flex min-h-[420px] flex-col items-center justify-center p-6 text-center">
-        <div className="max-w-md rounded-2xl border border-danger/35 bg-danger/8 p-6 shadow-lg shadow-black/25">
+        <div className="max-w-md rounded-2xl border border-danger/30 bg-danger/8 p-6 shadow-sm">
           <div className="mx-auto mb-3.5 flex size-12 items-center justify-center rounded-xl bg-danger/15 text-danger">
             <Lock className="size-6" />
           </div>

@@ -2,48 +2,68 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
-  Boxes,
-  Building2,
-  Cpu,
-  Flame,
-  Layers,
-  Lock,
+  ArrowRight,
+  Check,
   PauseCircle,
   PlayCircle,
-  Server,
-  ShieldCheck,
   SlidersHorizontal,
-  Zap,
 } from "lucide-react";
 import { RoleGuard } from "@/components/layout/role-guard";
-import { AreaChart } from "@/components/charts/charts";
 import { TenantQuotaModal } from "@/components/admin/tenant-quota-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, StatCard } from "@/components/ui/card";
-import { Callout, PageHeader, Progress, Table } from "@/components/ui/misc";
+import { Card, StatCard } from "@/components/ui/card";
+import { PageHeader, Progress, Table } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import {
-  DOCKER_SANDBOX_POLICIES,
   INITIAL_JUDGE_WORKERS,
   type JudgeWorkerNode,
   PLATFORM_TENANTS_INITIAL,
   type PlatformTenantRecord,
-  SUBMISSIONS_PER_MIN_30M,
 } from "@/lib/mock/admin-data";
 import { cn, formatNumber } from "@/lib/utils";
 
 const WAVE_OFFSETS = [-3, 2, 4, -2, 3, -4, 1, -1];
 
-const DOCKER_RUN_PREVIEW = `docker run --rm --init \\
-  --network=none \\
-  --memory=128m --memory-swap=128m \\
-  --cpus="1.0" --pids-limit=32 \\
-  --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m \\
-  --user 1000:1000 --cap-drop=ALL --security-opt=no-new-privileges \\
-  --security-opt seccomp=/etc/codejudge/seccomp-judge.json \\
-  codejudge/runner-cpp20:gcc12 timeout --signal=SIGKILL 1.0s /sandbox/solution`;
+const THROUGHPUT_BARS = [
+  { time: "14:00", done: 22, pending: 4 },
+  { time: "", done: 31, pending: 6 },
+  { time: "14:05", done: 28, pending: 4 },
+  { time: "", done: 39, pending: 9 },
+  { time: "14:10", done: 33, pending: 7 },
+  { time: "", done: 44, pending: 12 },
+  { time: "14:15", done: 41, pending: 6 },
+  { time: "", done: 49, pending: 10 },
+  { time: "14:20", done: 37, pending: 5 },
+  { time: "", done: 46, pending: 8 },
+  { time: "14:25", done: 52, pending: 7 },
+  { time: "14:30", done: 43, pending: 6 },
+];
+
+const SANDBOX_POLICY_ROWS = [
+  { label: "Giới hạn CPU", sub: "Cgroups", value: "1 core" },
+  { label: "Bộ nhớ tối đa", sub: "Không sử dụng swap", value: "128 MB" },
+  { label: "Thời gian chạy", sub: "Timeout → TLE", value: "1,0 giây" },
+  { label: "Số tiến trình", sub: "Ngăn fork bomb", value: "32 PIDs" },
+  { label: "Kết nối mạng", sub: "--network=none", value: "Vô hiệu hóa" },
+  { label: "Quyền thực thi", sub: "UID 1000:1000", value: "Non-root" },
+  { label: "Hệ thống tệp", sub: "Cho phép /tmp qua tmpfs", value: "Chỉ đọc" },
+];
+
+const VERDICT_DIST = [
+  { label: "AC", count: 1200, color: "#0d8a6a" },
+  { label: "WA", count: 210, color: "#d98a6c" },
+  { label: "TLE", count: 35, color: "#d8b46a" },
+  { label: "MLE", count: 12, color: "#9c82c4" },
+  { label: "RE", count: 18, color: "#d15b6a" },
+  { label: "CE", count: 25, color: "#7f929b" },
+];
+
+const RECENT_EVENTS = [
+  { time: "14:32:08", text: "SUB-02481 · Accepted", tone: "text-fg" },
+  { time: "14:32:07", text: "Container đã được dọn dẹp", tone: "text-fg" },
+  { time: "14:31:52", text: "SUB-02478 · Dừng do TLE", tone: "text-warning" },
+];
 
 export default function PlatformAdminPage() {
   const { toast } = useToast();
@@ -51,13 +71,10 @@ export default function PlatformAdminPage() {
   const [workers, setWorkers] = useState<JudgeWorkerNode[]>(INITIAL_JUDGE_WORKERS);
   const [tenants, setTenants] = useState<PlatformTenantRecord[]>(PLATFORM_TENANTS_INITIAL);
   const [editingTenantId, setEditingTenantId] = useState<string | null>(null);
-  const [highQueue, setHighQueue] = useState(14);
-  const [lowQueue, setLowQueue] = useState(186);
-  const [throughput, setThroughput] = useState(342);
+  const [pendingCount, setPendingCount] = useState(8);
 
   const tickRef = useRef(0);
 
-  // Mô phỏng biến động nhẹ tài nguyên cụm Judge Worker mỗi 2.5s
   useEffect(() => {
     const interval = setInterval(() => {
       tickRef.current += 1;
@@ -75,27 +92,22 @@ export default function PlatformAdminPage() {
               ramPct: nextContainers === 0 ? 18 : Math.max(24, w.ramPct - 6),
             };
           }
-          const baseCpu = [78, 72, 65, 58][idx] ?? 65;
-          const baseRam = [64, 59, 54, 49][idx] ?? 55;
-          const nextContainers = Math.max(
-            3,
-            Math.min(w.maxContainers, w.activeContainers + (delta > 2 ? 1 : delta < -2 ? -1 : 0)),
-          );
+          const baseCpu = [42, 28, 38, 24][idx] ?? 32;
+          const baseRam = [30, 20, 28, 18][idx] ?? 24;
+          const nextContainers = Math.max(1, Math.min(4, w.activeContainers + (delta > 2 ? 1 : delta < -2 ? -1 : 0)));
           return {
             ...w,
-            cpuPct: Math.max(25, Math.min(96, baseCpu + delta * 2)),
-            ramPct: Math.max(30, Math.min(88, baseRam + delta)),
+            cpuPct: Math.max(15, Math.min(92, baseCpu + delta * 2)),
+            ramPct: Math.max(15, Math.min(85, baseRam + delta)),
             activeContainers: nextContainers,
-            judgedToday: w.judgedToday + nextContainers,
+            judgedToday: w.judgedToday + 1,
           };
         }),
       );
 
       const qDelta = WAVE_OFFSETS[t % WAVE_OFFSETS.length];
-      setHighQueue(Math.max(4, Math.min(29, 14 + qDelta)));
-      setLowQueue((q) => Math.max(120, q - 2 + (qDelta > 0 ? 1 : 0)));
-      setThroughput(342 + qDelta * 4);
-    }, 2500);
+      setPendingCount(Math.max(2, Math.min(18, 8 + qDelta)));
+    }, 3000);
 
     return () => clearInterval(interval);
   }, []);
@@ -104,43 +116,27 @@ export default function PlatformAdminPage() {
     () => workers.reduce((sum, w) => sum + w.activeContainers, 0),
     [workers],
   );
-  const totalContainerSlots = useMemo(
-    () => workers.reduce((sum, w) => sum + w.maxContainers, 0),
+  const onlineWorkers = useMemo(
+    () => workers.filter((w) => w.status === "ACTIVE").length,
     [workers],
   );
-  const exceededCount = useMemo(
-    () => tenants.filter((t) => t.status === "QUOTA_EXCEEDED").length,
-    [tenants],
-  );
+
+  const totalVerdicts = VERDICT_DIST.reduce((sum, item) => sum + item.count, 0);
 
   const toggleWorkerDrain = (workerId: string) => {
     const target = workers.find((w) => w.id === workerId);
     if (!target) return;
-
     const nextStatus = target.status === "ACTIVE" ? "DRAINING" : "ACTIVE";
     setWorkers((prev) =>
-      prev.map((w) =>
-        w.id === workerId
-          ? {
-              ...w,
-              status: nextStatus,
-              activeContainers: nextStatus === "ACTIVE" ? Math.max(4, w.activeContainers) : w.activeContainers,
-              cpuPct: nextStatus === "ACTIVE" ? Math.max(52, w.cpuPct) : w.cpuPct,
-            }
-          : w,
-      ),
+      prev.map((w) => (w.id === workerId ? { ...w, status: nextStatus } : w)),
     );
-
     toast({
       tone: nextStatus === "DRAINING" ? "warning" : "success",
-      title:
-        nextStatus === "DRAINING"
-          ? `Đang rút tải (Drain) ${workerId}`
-          : `Đã kích hoạt lại ${workerId}`,
+      title: nextStatus === "DRAINING" ? `Đang rút tải ${workerId}` : `Đã kích hoạt lại ${workerId}`,
       description:
         nextStatus === "DRAINING"
-          ? `POST /api/v1/admin/workers/${workerId}/drain — Ngừng nhận job mới, chờ container hiện tại hoàn tất.`
-          : `POST /api/v1/admin/workers/${workerId}/activate — Node đã tham gia lại hàng đợi chấm bài.`,
+          ? "Worker ngừng nhận job mới, chờ các sandbox hiện tại hoàn tất."
+          : "Worker đã kết nối lại Redis BullMQ.",
     });
   };
 
@@ -148,325 +144,324 @@ export default function PlatformAdminPage() {
 
   return (
     <RoleGuard roles={["SA"]}>
-      <PageHeader
-        eyebrow="Platform Super Admin · Multi-Tenant & Judge Cluster"
-        title="Giám sát hạ tầng nền tảng & Cụm máy chấm Sandbox"
-        description="Điều phối hàng đợi ưu tiên hai làn (Contest HIGH vs Bulk Re-judge LOW), quản lý vòng đời Judge Worker, chính sách cô lập nhân Linux và hạn mức toàn bộ Tenant."
-        actions={
-          <Badge tone="success" dot className="py-1 font-mono">
-            Cluster Healthy · 99.98% SLA
-          </Badge>
-        }
-      />
-
-      {/* 5 Thẻ chỉ số hạ tầng */}
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <StatCard
-          label="Hàng đợi HIGH (Contest/Live)"
-          value={`${highQueue} bài`}
-          hint="Độ trễ lấy bài P95: 140ms"
-          icon={<Zap />}
-          tone="danger"
-        />
-        <StatCard
-          label="Hàng đợi LOW (Bulk Re-judge)"
-          value={`${lowQueue} bài`}
-          hint="Tự nhường CPU khi làn HIGH tăng"
-          icon={<Layers />}
-          tone="warning"
-        />
-        <StatCard
-          label="Throughput (bài/phút)"
-          value={throughput}
-          hint="Đỉnh 30p qua: 446 bài/phút"
-          icon={<Activity />}
-          tone="primary"
-        />
-        <StatCard
-          label="Sandbox containers đang chạy"
-          value={`${runningContainers} / ${totalContainerSlots}`}
-          hint="Cô lập Cgroups v2 + Seccomp"
-          icon={<Boxes />}
-          tone="info"
-        />
-        <StatCard
-          label="Tổng số Tenants"
-          value={tenants.length}
-          hint={
-            exceededCount > 0
-              ? `${tenants.length - exceededCount} Active · ${exceededCount} Vượt quota`
-              : "Tất cả hoạt động trong hạn mức"
-          }
-          icon={<Building2 />}
-          tone={exceededCount > 0 ? "warning" : "success"}
-        />
-      </div>
-
-      {/* Cụm Judge Worker Pool (4 nodes) */}
-      <Card className="mb-6">
-        <CardHeader
-          icon={<Server />}
-          title="Judge Worker Pool (4 Nodes chuyên dụng)"
-          description="Mỗi worker duy trì bể container ấm (warm pool) cô lập hoàn toàn mạng; hỗ trợ Drain không gián đoạn kỳ thi đang diễn ra"
-        />
-        <CardBody>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {workers.map((w) => {
-              const isDraining = w.status === "DRAINING";
-              return (
-                <div
-                  key={w.id}
-                  className={cn(
-                    "flex flex-col justify-between rounded-xl border p-4 transition-colors",
-                    isDraining
-                      ? "border-warning/40 bg-warning/5"
-                      : "border-line bg-surface hover:border-line-strong",
-                  )}
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="font-mono text-sm font-semibold text-fg">{w.id}</div>
-                        <div className="mt-0.5 font-mono text-[11px] text-subtle">{w.host}</div>
-                      </div>
-                      <Badge tone={isDraining ? "warning" : "success"} dot className="font-mono">
-                        {w.status}
-                      </Badge>
-                    </div>
-
-                    <div className="mt-2 text-[11px] text-muted">{w.spec}</div>
-                    <div className="mt-1 font-mono text-[11px] text-primary">
-                      Làn ưu tiên: {w.queueLane}
-                    </div>
-
-                    <div className="mt-3.5 space-y-2.5">
-                      <div>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span className="inline-flex items-center gap-1 text-muted">
-                            <Cpu className="size-3" /> CPU
-                          </span>
-                          <span className="font-mono font-medium text-fg">{w.cpuPct}%</span>
-                        </div>
-                        <Progress
-                          value={w.cpuPct}
-                          tone={w.cpuPct >= 85 ? "danger" : w.cpuPct >= 70 ? "warning" : "primary"}
-                        />
-                      </div>
-
-                      <div>
-                        <div className="mb-1 flex justify-between text-xs">
-                          <span className="text-muted">RAM</span>
-                          <span className="font-mono font-medium text-fg">{w.ramPct}%</span>
-                        </div>
-                        <Progress value={w.ramPct} tone="info" />
-                      </div>
-
-                      <div className="flex items-center justify-between rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs">
-                        <span className="text-muted">Sandbox đang chạy</span>
-                        <span className="font-mono font-bold text-fg">
-                          {w.activeContainers} / {w.maxContainers}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-3">
-                    <span className="font-mono text-[11px] text-subtle">
-                      {formatNumber(w.judgedToday)} bài hôm nay
-                    </span>
-                    <Button
-                      size="sm"
-                      variant={isDraining ? "success" : "outline"}
-                      onClick={() => toggleWorkerDrain(w.id)}
-                    >
-                      {isDraining ? <PlayCircle /> : <PauseCircle />}
-                      {isDraining ? "Activate" : "Drain"}
-                    </Button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </CardBody>
-      </Card>
-
-      {/* Biểu đồ miền Submissions/phút (30p) & Chính sách bảo mật Docker Sandbox */}
-      <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-12">
-        <Card className="xl:col-span-7">
-          <CardHeader
-            icon={<Flame />}
-            title="Lưu lượng nộp bài 30 phút gần nhất (Submissions / phút)"
-            description="Minh họa đợt tăng vọt (Peak Burst 446 bài/phút) vào những phút cuối kỳ thi trước giờ đóng cổng"
-            action={
-              <Badge tone="danger" dot className="font-mono">
-                Peak: 446 bài/phút
+      <div className="space-y-6">
+        {/* Header — matches Figma Screen 4/5 */}
+        <PageHeader
+          eyebrow="VẬN HÀNH HỆ THỐNG"
+          title="Docker Sandbox"
+          description="Theo dõi hàng đợi, tài nguyên và mức độ cách ly của từng lần chấm."
+          actions={
+            <>
+              <Badge tone="success" dot className="h-9 px-3.5 text-xs font-medium">
+                Hệ thống ổn định
               </Badge>
-            }
-          />
-          <CardBody className="space-y-4">
-            <AreaChart
-              data={SUBMISSIONS_PER_MIN_30M}
-              color="var(--primary)"
-              unit="bài/phút"
-              height={220}
-            />
-
-            <Callout
-              tone="primary"
-              title="Cơ chế chống nghẽn hàng đợi hai mức ưu tiên (Dual-Priority BullMQ / Redis)"
-            >
-              Khi lưu lượng vượt <b>300 bài/phút</b> ở 7 phút cuối kỳ thi (các chấm đỏ trên biểu đồ), bộ lập lịch tự động dành 100% slot của <code>judge-worker-01..03</code> cho làn <b>HIGH (Contest Live)</b> và tạm hoãn các tác vụ chấm lại hàng loạt (<b>LOW Re-judge</b>) để giữ thời gian phản hồi dưới 2 giây.
-            </Callout>
-          </CardBody>
-        </Card>
-
-        {/* Chính sách bảo mật Docker Sandbox */}
-        <Card className="xl:col-span-5">
-          <CardHeader
-            icon={<ShieldCheck />}
-            title="Chính sách bảo mật Docker Sandbox (Linux Hardening)"
-            description="7 lớp khóa Cgroups v2, Namespaces & Seccomp áp dụng cho mọi mã nguồn không tin cậy"
-          />
-          <CardBody className="space-y-3">
-            <div className="space-y-2">
-              {DOCKER_SANDBOX_POLICIES.map((pol) => (
-                <div
-                  key={pol.flag}
-                  className="rounded-lg border border-line bg-surface px-3 py-2 text-xs"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <code className="font-mono text-[11px] font-semibold text-info">
-                      {pol.flag}
-                    </code>
-                    <Badge tone="neutral" className="text-[10px]">
-                      Chặn: {pol.threatBlocked}
-                    </Badge>
-                  </div>
-                  <div className="mt-1 text-[11px] leading-relaxed text-muted">
-                    <b className="text-fg/85">{pol.layer}:</b> {pol.description}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="overflow-x-auto rounded-xl border border-line-strong bg-bg p-3">
-              <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] text-subtle uppercase">
-                <Lock className="size-3 text-success" /> Lệnh thực thi chuẩn của Judge Daemon
+              <div className="inline-flex h-9 items-center rounded-xl border border-line bg-card px-3.5 text-xs font-medium text-fg">
+                Hôm nay · 30 phút gần nhất
               </div>
-              <pre className="font-mono text-[11px] leading-5 text-fg/90">{DOCKER_RUN_PREVIEW}</pre>
+            </>
+          }
+        />
+
+        {/* 4 KPI Cards */}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            label="Tổng bài nộp hôm nay"
+            value="1.500"
+            hint="↑ 18,6% so với hôm qua"
+            tone="success"
+          />
+          <StatCard
+            label="Đang chờ chấm"
+            value={String(pendingCount).padStart(2, "0")}
+            hint="Độ trễ hàng đợi: 212 ms"
+          />
+          <StatCard
+            label="Worker trực tuyến"
+            value={`${onlineWorkers} / ${workers.length}`}
+            hint={`${runningContainers} Sandbox đang thực thi`}
+          />
+          <StatCard
+            label="Tỷ lệ Accepted"
+            value="80,0%"
+            hint="1.200 / 1.500 bài nộp"
+          />
+        </div>
+
+        {/* Main 2-Column Layout (Charts + Workers + Distribution | Sandbox Policy + Events) */}
+        <div className="grid items-start gap-6 xl:grid-cols-[1fr_340px]">
+          {/* Left Column */}
+          <div className="space-y-6">
+            {/* Grouped Bar Chart: Lưu lượng chấm bài */}
+            <Card className="p-5">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-[15px] font-bold text-fg">Lưu lượng chấm bài</h2>
+                <div className="flex items-center gap-4 text-xs text-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2 rounded-full bg-primary" />
+                    Hoàn tất
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="size-2 rounded-full bg-[#c7ded6]" />
+                    Đang chờ
+                  </span>
+                  <span className="rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-medium text-fg">
+                    30 phút gần nhất
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-12 items-end gap-2 pt-4">
+                {THROUGHPUT_BARS.map((bar, i) => (
+                  <div key={i} className="flex flex-col items-center gap-2">
+                    <div className="flex h-44 w-full items-end justify-center gap-1">
+                      <div
+                        className="w-3/5 rounded-t-md bg-primary transition-all duration-500 sm:w-5"
+                        style={{ height: `${Math.round((bar.done / 60) * 100)}%` }}
+                        title={`Hoàn tất: ${bar.done}`}
+                      />
+                      <div
+                        className="w-2/5 rounded-t-md bg-[#cfe3dc] transition-all duration-500 sm:w-3.5"
+                        style={{ height: `${Math.round((bar.pending / 60) * 100)}%` }}
+                        title={`Đang chờ: ${bar.pending}`}
+                      />
+                    </div>
+                    <span className="h-4 font-mono text-[10px] text-subtle">{bar.time}</span>
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            {/* Judge Worker Cluster Table */}
+            <Card className="overflow-hidden">
+              <div className="flex items-center justify-between border-b border-line px-5 py-4">
+                <h2 className="text-[15px] font-bold text-fg">Cụm Judge Worker</h2>
+                <Badge tone="success">{onlineWorkers} worker khỏe mạnh</Badge>
+              </div>
+
+              <Table>
+                <thead>
+                  <tr>
+                    <th>Worker</th>
+                    <th>Trạng thái</th>
+                    <th>CPU</th>
+                    <th>RAM</th>
+                    <th>Sandbox</th>
+                    <th className="text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {workers.map((w) => {
+                    const isDraining = w.status === "DRAINING";
+                    const ramGb = ((w.ramPct / 100) * 4).toFixed(1).replace(".", ",");
+                    return (
+                      <tr key={w.id} className="transition-colors hover:bg-primary/[0.03]">
+                        <td className="font-mono text-xs font-semibold text-fg">{w.id}</td>
+                        <td>
+                          <span
+                            className={cn(
+                              "inline-flex items-center gap-1.5 text-xs font-medium",
+                              isDraining ? "text-warning" : "text-primary",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                isDraining ? "bg-warning" : "bg-primary",
+                              )}
+                            />
+                            {isDraining ? "Đang rút tải" : "Trực tuyến"}
+                          </span>
+                        </td>
+                        <td className="font-mono text-xs text-muted">{w.cpuPct}%</td>
+                        <td className="font-mono text-xs text-muted">{ramGb} / 4 GB</td>
+                        <td className="text-xs text-muted">{w.activeContainers} đang chạy</td>
+                        <td className="text-right">
+                          <Button
+                            size="sm"
+                            variant={isDraining ? "success" : "outline"}
+                            onClick={() => toggleWorkerDrain(w.id)}
+                          >
+                            {isDraining ? <PlayCircle /> : <PauseCircle />}
+                            {isDraining ? "Bật lại" : "Drain"}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+
+              <div className="border-t border-line bg-surface/50 px-5 py-3 text-xs text-muted">
+                <span className="mr-1.5 inline-block size-1.5 rounded-full bg-subtle" />
+                Redis BullMQ đã kết nối · Đồng bộ mỗi 5 giây
+              </div>
+            </Card>
+
+            {/* Verdict Distribution Stacked Bar */}
+            <Card className="p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[15px] font-bold text-fg">Phân bố kết quả hôm nay</h2>
+                <span className="text-xs text-muted">{formatNumber(totalVerdicts)} bài nộp</span>
+              </div>
+
+              <div className="mt-4 flex h-2.5 w-full overflow-hidden rounded-full bg-surface">
+                {VERDICT_DIST.map((seg) => (
+                  <div
+                    key={seg.label}
+                    style={{
+                      width: `${(seg.count / totalVerdicts) * 100}%`,
+                      backgroundColor: seg.color,
+                    }}
+                    className="h-full border-r border-card last:border-r-0"
+                    title={`${seg.label}: ${seg.count}`}
+                  />
+                ))}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted">
+                {VERDICT_DIST.map((seg) => (
+                  <span key={seg.label} className="inline-flex items-center gap-1.5 font-mono">
+                    <span className="size-2 rounded-full" style={{ backgroundColor: seg.color }} />
+                    {seg.label} {seg.count}
+                  </span>
+                ))}
+              </div>
+            </Card>
+          </div>
+
+          {/* Right Column: Sandbox Policies + Recent Events */}
+          <div className="space-y-5">
+            <Card className="p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-[15px] font-bold text-fg">Chính sách Sandbox</h2>
+                <Badge tone="success">Đang bật</Badge>
+              </div>
+              <p className="mt-1 text-xs text-muted">Áp dụng cho mỗi container thực thi.</p>
+
+              <div className="mt-4 divide-y divide-line">
+                {SANDBOX_POLICY_ROWS.map((row) => (
+                  <div key={row.label} className="flex items-center justify-between py-2.5 text-xs">
+                    <div>
+                      <div className="font-semibold text-fg">{row.label}</div>
+                      <div className="font-mono text-[11px] text-subtle">{row.sub}</div>
+                    </div>
+                    <div className="font-mono font-semibold text-primary">{row.value}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 rounded-xl bg-[#e9f7f0] p-3.5 text-xs">
+                <div className="flex items-center gap-1.5 font-semibold text-[#0d8a6a]">
+                  <Check className="size-3.5 stroke-[2.5]" />
+                  7 lớp bảo vệ đang hoạt động
+                </div>
+                <div className="mt-0.5 text-[11px] text-[#456c5e]">
+                  Container được hủy ngay sau khi chấm.
+                </div>
+              </div>
+            </Card>
+
+            <Card className="p-5">
+              <h2 className="text-[15px] font-bold text-fg">Sự kiện gần đây</h2>
+              <div className="mt-4 space-y-3.5">
+                {RECENT_EVENTS.map((ev) => (
+                  <div key={ev.time} className="text-xs">
+                    <div className="font-mono text-[11px] text-subtle">{ev.time}</div>
+                    <div className={cn("mt-0.5 font-medium", ev.tone)}>{ev.text}</div>
+                  </div>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  toast({
+                    title: "Nhật ký hệ thống đã đồng bộ",
+                    description: "Đang hiển thị các sự kiện thời gian thực mới nhất từ Judge Cluster.",
+                    tone: "info",
+                  })
+                }
+                className="mt-4 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-primary hover:underline"
+              >
+                Xem toàn bộ nhật ký
+                <ArrowRight className="size-3.5" />
+              </button>
+            </Card>
+          </div>
+        </div>
+
+        {/* Multi-Tenant Quota Table (harmonized with Figma card/table style) */}
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
+            <div>
+              <h2 className="text-[15px] font-bold text-fg">Quản lý Tổ chức (Multi-Tenant Quota)</h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Theo dõi hạn mức lượt chấm, AI Tutor và dung lượng test case theo từng tổ chức.
+              </p>
             </div>
-          </CardBody>
+            <Badge tone="neutral">{tenants.length} tổ chức</Badge>
+          </div>
+          <Table>
+            <thead>
+              <tr>
+                <th>Tổ chức</th>
+                <th>Gói</th>
+                <th>Trạng thái</th>
+                <th className="min-w-[180px]">Lượt chấm / tháng</th>
+                <th>AI Tutor</th>
+                <th className="text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tenants.map((t) => {
+                const isExceeded = t.status === "QUOTA_EXCEEDED";
+                const subPct = Math.round((t.submissionsUsed / t.submissionsLimit) * 100);
+                return (
+                  <tr key={t.id} className="hover:bg-primary/[0.03]">
+                    <td>
+                      <div className="font-medium text-fg">{t.name}</div>
+                      <div className="font-mono text-[11px] text-subtle">{t.slug}.codespace.vn</div>
+                    </td>
+                    <td>
+                      <Badge tone={t.plan === "Enterprise" ? "primary" : "neutral"}>{t.plan}</Badge>
+                    </td>
+                    <td>
+                      <Badge tone={isExceeded ? "danger" : "success"} dot>
+                        {isExceeded ? "Vượt hạn mức" : "Hoạt động"}
+                      </Badge>
+                    </td>
+                    <td>
+                      <div className="mb-1 flex justify-between font-mono text-[11px]">
+                        <span className={isExceeded ? "font-bold text-danger" : "text-fg"}>
+                          {formatNumber(t.submissionsUsed)}
+                        </span>
+                        <span className="text-subtle">/ {formatNumber(t.submissionsLimit)}</span>
+                      </div>
+                      <Progress
+                        value={t.submissionsUsed}
+                        max={t.submissionsLimit}
+                        tone={subPct >= 100 ? "danger" : subPct >= 80 ? "warning" : "primary"}
+                      />
+                    </td>
+                    <td className="font-mono text-xs text-muted">
+                      {formatNumber(t.aiTutorUsed)} / {formatNumber(t.aiTutorLimit)}
+                    </td>
+                    <td className="text-right">
+                      <Button
+                        size="sm"
+                        variant={isExceeded ? "primary" : "outline"}
+                        onClick={() => setEditingTenantId(t.id)}
+                      >
+                        <SlidersHorizontal />
+                        Điều chỉnh
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </Table>
         </Card>
       </div>
-
-      {/* Bảng quản lý toàn bộ Tenants trên nền tảng */}
-      <Card>
-        <CardHeader
-          icon={<Building2 />}
-          title="Danh sách toàn bộ Tổ chức / Tenants trên hệ thống"
-          description="Theo dõi mức tiêu thụ tài nguyên liên tổ chức và cấp phát hạn mức (Quota) tức thì"
-        />
-        <Table>
-          <thead>
-            <tr>
-              <th>Tổ chức (Tenant)</th>
-              <th>Gói</th>
-              <th>Trạng thái</th>
-              <th>Thành viên</th>
-              <th className="min-w-[200px]">Lượt chấm bài / tháng</th>
-              <th>AI Tutor / tháng</th>
-              <th>Lưu trữ Test</th>
-              <th className="text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody>
-            {tenants.map((t) => {
-              const subPct = Math.round((t.submissionsUsed / t.submissionsLimit) * 100);
-              const isExceeded = t.status === "QUOTA_EXCEEDED";
-              return (
-                <tr
-                  key={t.id}
-                  className={cn(
-                    "transition-colors hover:bg-elevated/40",
-                    isExceeded && "bg-danger/5",
-                  )}
-                >
-                  <td>
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold text-white"
-                        style={{ background: t.brandColor }}
-                      >
-                        {t.shortName}
-                      </div>
-                      <div>
-                        <div className="font-medium text-fg">{t.name}</div>
-                        <div className="font-mono text-[11px] text-muted">
-                          {t.slug}.codejudge.vn
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td>
-                    <Badge
-                      tone={
-                        t.plan === "Enterprise"
-                          ? "accent"
-                          : t.plan === "Pro"
-                            ? "primary"
-                            : "neutral"
-                      }
-                    >
-                      {t.plan}
-                    </Badge>
-                  </td>
-                  <td>
-                    <Badge
-                      tone={isExceeded ? "danger" : "success"}
-                      dot
-                      className="font-mono"
-                    >
-                      {t.status}
-                    </Badge>
-                  </td>
-                  <td className="font-mono text-xs text-muted">
-                    {formatNumber(t.activeUsers)}
-                  </td>
-                  <td>
-                    <div className="mb-1 flex justify-between font-mono text-xs">
-                      <span className={cn(isExceeded ? "font-bold text-danger" : "text-fg")}>
-                        {formatNumber(t.submissionsUsed)}
-                      </span>
-                      <span className="text-muted">/ {formatNumber(t.submissionsLimit)}</span>
-                    </div>
-                    <Progress
-                      value={t.submissionsUsed}
-                      max={t.submissionsLimit}
-                      tone={subPct >= 100 ? "danger" : subPct >= 80 ? "warning" : "primary"}
-                    />
-                  </td>
-                  <td className="font-mono text-xs text-muted">
-                    {formatNumber(t.aiTutorUsed)} / {formatNumber(t.aiTutorLimit)}
-                  </td>
-                  <td className="font-mono text-xs text-muted">
-                    {t.storageGbUsed} / {t.storageGbLimit} GB
-                  </td>
-                  <td className="text-right">
-                    <Button
-                      size="sm"
-                      variant={isExceeded ? "primary" : "outline"}
-                      onClick={() => setEditingTenantId(t.id)}
-                    >
-                      <SlidersHorizontal />
-                      Điều chỉnh Quota
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
-      </Card>
 
       {editingTenant && (
         <TenantQuotaModal
@@ -488,11 +483,10 @@ export default function PlatformAdminPage() {
                 };
               }),
             );
-
             toast({
               tone: "success",
               title: `Đã cập nhật Quota cho ${editingTenant.name}`,
-              description: `PATCH /api/v1/admin/tenants/${editingTenant.id}/quota → ${formatNumber(next.submissionsLimit)} bài/tháng (${next.plan}).`,
+              description: `Hạn mức mới: ${formatNumber(next.submissionsLimit)} bài/tháng (${next.plan}).`,
             });
           }}
         />

@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Thanh tiến độ. color: biến CSS hoặc mã màu */
+/** Thanh tiến độ */
 export function Progress({
   value,
   max = 100,
@@ -27,7 +27,7 @@ export function Progress({
   );
 }
 
-/** Tiêu đề trang chuẩn */
+/** Tiêu đề trang chuẩn phong cách editorial codespace Figma */
 export function PageHeader({
   title,
   description,
@@ -42,16 +42,20 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        {eyebrow && <div className="mb-1 text-xs font-medium tracking-wide text-primary uppercase">{eyebrow}</div>}
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 max-w-3xl text-sm text-muted">{description}</p>}
+        {eyebrow && (
+          <div className="mb-1.5 text-[11px] font-semibold tracking-wider text-primary uppercase">
+            {eyebrow}
+          </div>
+        )}
+        <h1 className="text-[28px] leading-tight font-bold tracking-tight text-fg">{title}</h1>
+        {description && <p className="mt-1.5 max-w-3xl text-sm text-muted">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2.5">{actions}</div>}
     </div>
   );
 }
 
-/** Ô chú thích nghiệp vụ (giải thích cho người xem prototype) */
+/** Ô chú thích nghiệp vụ */
 export function Callout({
   tone = "info",
   title,
@@ -66,14 +70,14 @@ export function Callout({
   className?: string;
 }) {
   const cls = {
-    info: "border-info/25 bg-info/8 text-info",
-    warning: "border-warning/25 bg-warning/8 text-warning",
+    info: "border-info/20 bg-info/8 text-info",
+    warning: "border-warning/25 bg-warning/10 text-warning",
     danger: "border-danger/25 bg-danger/8 text-danger",
-    success: "border-success/25 bg-success/8 text-success",
-    primary: "border-primary/25 bg-primary/8 text-primary",
+    success: "border-success/25 bg-success/10 text-success",
+    primary: "border-primary/20 bg-primary/8 text-primary",
   }[tone];
   return (
-    <div className={cn("flex gap-2.5 rounded-lg border px-3 py-2.5 text-xs", cls, className)}>
+    <div className={cn("flex gap-2.5 rounded-xl border px-3.5 py-3 text-xs", cls, className)}>
       {icon && <div className="mt-px shrink-0 [&_svg]:size-4">{icon}</div>}
       <div className="min-w-0">
         {title && <div className="mb-0.5 font-semibold">{title}</div>}
@@ -83,13 +87,13 @@ export function Callout({
   );
 }
 
-/** Bảng đơn giản có style thống nhất */
+/** Bảng đơn giản có style thoáng, sạch kiểu codespace */
 export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
   return (
     <div className="overflow-x-auto">
       <table
         className={cn(
-          "w-full border-collapse text-sm [&_td]:border-b [&_td]:border-line [&_td]:px-4 [&_td]:py-3 [&_th]:border-b [&_th]:border-line [&_th]:px-4 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-muted [&_tbody_tr:last-child_td]:border-b-0",
+          "w-full border-collapse text-sm [&_td]:border-b [&_td]:border-line/80 [&_td]:px-5 [&_td]:py-3.5 [&_th]:border-b [&_th]:border-line [&_th]:px-5 [&_th]:py-3 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:whitespace-nowrap [&_th]:text-subtle [&_tbody_tr:last-child_td]:border-b-0",
           className,
         )}
         {...props}
@@ -105,10 +109,10 @@ export function Avatar({ name, className, color }: { name: string; className?: s
   return (
     <div
       className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary",
+        "flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary",
         className,
       )}
-      style={color ? { background: `${color}26`, color } : undefined}
+      style={color ? { background: `${color}22`, color } : undefined}
     >
       {ch}
     </div>

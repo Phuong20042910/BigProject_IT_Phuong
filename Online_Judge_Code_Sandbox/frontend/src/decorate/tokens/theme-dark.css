@@ -1,33 +1,31 @@
 /* =========================================================
-   Enterprise Dark Theme Tokens (Mặc định cho Coding IDE & Portal)
-   Tông màu: Neutral Slate + Enterprise Cobalt (#3B82F6)
+   codespace Dark Theme Tokens (Tùy chọn chế độ tối đồng bộ tông Emerald)
    ========================================================= */
 
-:root,
 [data-theme="dark"] {
   color-scheme: dark;
 
   /* Surface & Neutrals */
-  --bg: #0b1120;
-  --surface: #111827;
-  --card: #161f30;
-  --elevated: #1e293b;
-  --line: #243045;
-  --line-strong: #334155;
+  --bg: #0c1412;
+  --surface: #111c19;
+  --card: #152320;
+  --elevated: #1c2e2a;
+  --line: #233832;
+  --line-strong: #2f4b43;
 
   /* Typography */
-  --fg: #f1f5f9;
-  --muted: #94a3b8;
-  --subtle: #64748b;
+  --fg: #eef4f1;
+  --muted: #98aea6;
+  --subtle: #6d847c;
 
-  /* Brand & Accent (Enterprise Cobalt & Cyan) */
-  --primary: #3b82f6;
+  /* Brand & Accent */
+  --primary: #14a882;
   --primary-fg: #ffffff;
-  --accent: #0ea5e9;
+  --accent: #2dd4bf;
 
-  /* Semantic Status (Judge & Contest) */
-  --success: #10b981;
-  --danger: #ef4444;
-  --warning: #f59e0b;
-  --info: #0ea5e9;
+  /* Semantic Status */
+  --success: #14a882;
+  --danger: #f06565;
+  --warning: #eab308;
+  --info: #2dd4bf;
 }
