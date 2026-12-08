@@ -253,7 +253,7 @@ export function InteractiveStadiumMap({
                 style={{ backgroundColor: z.color }}
               />
               <span>{z.code}</span>
-              <span className="font-mono text-[11px] text-amber-300">
+              <span className="font-mono text-[11px] text-warning">
                 {formatVND(z.price)}
               </span>
             </button>

@@ -61,57 +61,36 @@ export const DEMO_USERS: UserProfile[] = [
 export const HERO_SLIDES = [
   {
     id: "hero-1",
-    badge: "🔥 ĐANG MỞ BÁN ĐỢT CUỐI · CHỐNG BOT MCAPTCHA",
-    title: "ANH TRAI SAY HI — SUPER ENCORE CONCERT 2026",
+    badge: "Concert nổi bật · Mỹ Đình",
+    title: "Anh Trai Say Hi — Super Encore Concert 2026",
     subtitle:
-      "40.000 khán giả tại SVĐ Quốc Gia Mỹ Đình · Sân khấu 360° Hologram & Chọn từng ghế ngồi trực quan. Tối đa 2 vé/định danh.",
-    ctaText: "VÀO SĂN VÉ NGAY",
+      "40.000 khán giả tại SVĐ Quốc Gia Mỹ Đình · Sân khấu 360° Hologram & Vòng tay LED đồng bộ nhịp tim. Tối đa 2 vé/định danh.",
+    ctaText: "Chọn vé",
     ctaHref: "/events/anh-trai-say-hi-encore",
-    secondaryText: "Xem sơ đồ ghế 3D",
     image:
       "https://images.unsplash.com/photo-1540039155733-5bb30b53aa14?auto=format&fit=crop&w=1200&q=80",
-    gradient: "from-[#ff2e55]/90 via-[#7c3aed]/75 to-[#0b061a]/95",
-    stats: [
-      { label: "Đang săn cùng lúc", value: "28.450 người" },
-      { label: "Tốc độ khóa vé Redis", value: "1.9 ms" },
-      { label: "Vé còn lại", value: "342 / 5.000" },
-    ],
   },
   {
     id: "hero-2",
-    badge: "⚡ MEGA FLASH SALE 12.12 · ZERO OVERSELLING",
-    title: "ĐẠI TIỆC CÔNG NGHỆ NỬA ĐÊM — SĂN DEAL TỚI 70%",
+    badge: "Flash sale 12.12",
+    title: "Ưu đãi công nghệ giảm đến 70%",
     subtitle:
-      "1.000 siêu phẩm Apple, PlayStation 5 Pro, iPad Pro M4 & Sneaker Limited mở khóa đúng 00:00. Áp thêm Voucher Giờ Vàng giảm tới 1 triệu!",
-    ctaText: "CƯỚP DEAL GIỜ VÀNG",
+      "1.000 siêu phẩm Apple, PlayStation 5 Pro, Sony XM5 & Sneaker Limited mở khóa đúng 00:00. Giữ giá 10 phút thanh toán an toàn.",
+    ctaText: "Xem khung giờ",
     ctaHref: "/flash-sale",
-    secondaryText: "Săn thêm Voucher",
     image:
       "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1200&q=80",
-    gradient: "from-[#ff6b2c]/90 via-[#db2777]/75 to-[#0b061a]/95",
-    stats: [
-      { label: "Cam kết tồn kho", value: "Zero Oversell" },
-      { label: "Chống trừ tiền lặp", value: "Idempotent UUID" },
-      { label: "Chịu tải thực tế", value: "15.000 RPS" },
-    ],
   },
   {
     id: "hero-3",
-    badge: "🏆 ESPORTS ARENA · CHUNG KẾT LIÊN MINH CHÂU Á",
-    title: "VCS x LCK ALL-STARS SHOWDOWN ARENA 2026",
+    badge: "Lễ hội EDM · Vé mở bán sớm",
+    title: "Ravolution Neon Cyberpunk Festival 2026",
     subtitle:
-      "Trận đại chiến Esports lịch sử trên màn hình LED Vòm 360° cực đại tại SECC Quận 7. Mở bán hạng ghế Ringside sát tuyển thủ!",
-    ctaText: "CHỌN GHẾ RINGSIDE",
-    ctaHref: "/events/esports-allstars-showdown-2026",
-    secondaryText: "Xem Kho Voucher",
+      "Đại nhạc hội EDM lớn nhất Đông Nam Á quy tụ Top 10 DJ Mag Thế Giới tại Vạn Phúc City. Săn vé Fanzone & Skybox VIP ngay!",
+    ctaText: "Xem vé mở bán sớm",
+    ctaHref: "/events/ravolution-cyber-2026",
     image:
-      "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=1200&q=80",
-    gradient: "from-[#06b6d4]/85 via-[#8b5cf6]/80 to-[#0b061a]/95",
-    stats: [
-      { label: "Hàng chờ FIFO", value: "500 user/giây" },
-      { label: "Vé E-Ticket", value: "QR Đổi 30s" },
-      { label: "Quà tặng Check-in", value: "Skin Giới Hạn" },
-    ],
+      "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80",
   },
 ];
 

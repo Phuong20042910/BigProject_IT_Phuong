@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   CONCERT_EVENTS,
@@ -14,6 +15,7 @@ import {
   INITIAL_WEBHOOK_LOGS,
 } from "@/lib/mock-data";
 import {
+  AttendeeInfo,
   BlacklistedIpEntry,
   ConcertEvent,
   FlashDealItem,
@@ -23,10 +25,14 @@ import {
   OrphanTransaction,
   PaymentMethod,
   SystemTelemetry,
+  UserSession,
+  VatInvoiceInfo,
   UserProfile,
   VoucherItem,
   WebhookIpnLog,
 } from "@/lib/types";
+import { INITIAL_VOUCHERS, quoteCheckoutVoucher, type DemoVoucher } from "@/lib/demo-vouchers";
+import { DEMO_CUSTOMER_ID, readDemoProfileName, saveDemoProfileName } from "@/lib/demo-auth";
 import { generateUUID } from "@/lib/utils";
 
 export interface ToastNotice {
@@ -57,18 +63,27 @@ export interface HuntingSession {
 }
 
 interface FlashContextValue {
-  themeMode: "festival" | "daylight";
+  themeMode: "dark" | "daylight";
   toggleThemeMode: () => void;
+  user: UserSession | null;
+  loginUser: (session: UserSession) => void;
+  logoutUser: () => void;
+  updateProfileName: (name: string) => boolean;
+  simulationMode: boolean;
+  toggleSimulationMode: (force?: boolean) => void;
   currentUser: UserProfile;
   switchUserPersona: (userId: string) => void;
   verifyPhoneAndEkyc: (phone: string) => void;
 
   events: ConcertEvent[];
   deals: FlashDealItem[];
-  vouchers: VoucherItem[];
+  goldenVouchers: VoucherItem[];
   claimedVouchers: string[];
   remindedIds: string[];
   orders: OrderRecord[];
+  vouchers: DemoVoucher[];
+  createVoucher: (voucher: Omit<DemoVoucher, "published">) => void;
+  setVoucherPublished: (code: string, published: boolean) => void;
   orphans: OrphanTransaction[];
   webhookLogs: WebhookIpnLog[];
   blacklistedIps: BlacklistedIpEntry[];
@@ -85,7 +100,6 @@ interface FlashContextValue {
 
   /** Voucher & Reminder actions */
   claimVoucher: (code: string) => void;
-  applyVoucherToOrder: (orderId: string, code: string) => void;
   toggleReminder: (itemId: string, title: string) => void;
 
   /** Initiate ticket/deal purchase flow */
@@ -99,8 +113,22 @@ interface FlashContextValue {
   completeAntiBotChallenge: (simulateBotFail?: boolean) => void;
   closeHuntModal: () => void;
 
-  /** Order Hold, Idempotent Payment & Rollback actions */
-  completePayment: (orderId: string, method: PaymentMethod) => void;
+  /** Order Hold, Idempotent Payment, Cancel, Transfer & Check-in actions */
+  completePayment: (
+    orderId: string,
+    method: PaymentMethod,
+    extras?: {
+      attendee?: AttendeeInfo;
+      vatInfo?: VatInvoiceInfo;
+      voucherCode?: string;
+    }
+  ) => void;
+  cancelOrderHold: (orderId: string) => void;
+  transferTicket: (orderId: string, recipientEmail: string, recipientPhone: string) => void;
+  checkInTicket: (
+    orderId: string,
+    gate: string
+  ) => { ok: boolean; message: string; order?: OrderRecord };
   simulateDuplicatePaymentSpam: (orderId: string) => void;
   forceExpireOrderHold: (orderId: string) => void;
 
@@ -143,14 +171,21 @@ interface FlashContextValue {
 const FlashContext = createContext<FlashContextValue | null>(null);
 
 export function FlashProvider({ children }: { children: React.ReactNode }) {
-  const [themeMode, setThemeMode] = useState<"festival" | "daylight">("festival");
-  const [currentUser, setCurrentUser] = useState<UserProfile>(DEMO_USERS[0]);
+  const [themeMode, setThemeMode] = useState<"dark" | "daylight">("daylight");
+  const [user, setUser] = useState<UserSession | null>(null);
+  const router = useRouter();
+  const pathname = usePathname();
+  const [simulationMode, setSimulationMode] = useState<boolean>(false);
   const [events, setEvents] = useState<ConcertEvent[]>(CONCERT_EVENTS);
   const [deals, setDeals] = useState<FlashDealItem[]>(FLASH_DEALS);
-  const [vouchers, setVouchers] = useState<VoucherItem[]>(GOLDEN_VOUCHERS);
+  const [orders, setOrders] = useState<OrderRecord[]>(() =>
+    INITIAL_ORDERS.map((order) => ({ ...order, customerId: DEMO_CUSTOMER_ID }))
+  );
+  const [vouchers, setVouchers] = useState(INITIAL_VOUCHERS);
+  const [currentUser, setCurrentUser] = useState<UserProfile>(DEMO_USERS[0]);
+  const [goldenVouchers, setGoldenVouchers] = useState<VoucherItem[]>(GOLDEN_VOUCHERS);
   const [claimedVouchers, setClaimedVouchers] = useState<string[]>(["CONCERT300K"]);
   const [remindedIds, setRemindedIds] = useState<string[]>(["fd-keychron"]);
-  const [orders, setOrders] = useState<OrderRecord[]>(INITIAL_ORDERS);
   const [orphans, setOrphans] = useState<OrphanTransaction[]>(INITIAL_ORPHAN_TRANSACTIONS);
   const [webhookLogs, setWebhookLogs] = useState<WebhookIpnLog[]>(INITIAL_WEBHOOK_LOGS);
   const [blacklistedIps, setBlacklistedIps] = useState<BlacklistedIpEntry[]>(INITIAL_BLACKLISTED_IPS);
@@ -194,11 +229,75 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((item) => item.id !== id));
   }, []);
 
+  const loginUser = useCallback(
+    (session: UserSession) => {
+      setHunting(null);
+      let fullName = session.fullName;
+      try {
+        fullName = readDemoProfileName(session);
+      } catch {
+        // The account can still sign in when local storage is unavailable.
+      }
+      setUser({ ...session, fullName });
+      pushToast({
+        title: `Đăng nhập thành công (${fullName})`,
+        description: `Vai trò hiện tại: ${
+          session.role === "ORGANIZER_ADMIN"
+            ? "Quản trị Sự kiện & SRE"
+            : session.role === "GATEKEEPER"
+            ? "Nhân viên Soát vé"
+            : "Khách hàng đã xác thực OTP"
+        }`,
+        tone: "success",
+      });
+    },
+    [pushToast]
+  );
+
+  function updateProfileName(name: string) {
+    const fullName = name.trim();
+    if (!user || !fullName || fullName.length > 100) return false;
+    try {
+      saveDemoProfileName(user, fullName);
+    } catch {
+      return false;
+    }
+    setUser({ ...user, fullName });
+    return true;
+  }
+
+  const logoutUser = useCallback(() => {
+    setHunting(null);
+    setUser(null);
+    pushToast({
+      title: "Đã đăng xuất tài khoản",
+      description: "Vui lòng đăng nhập lại để tiếp tục đặt vé hoặc quản trị.",
+      tone: "info",
+    });
+  }, [pushToast]);
+
+  const toggleSimulationMode = useCallback(
+    (force?: boolean) => {
+      setSimulationMode((prev) => {
+        const next = force !== undefined ? force : !prev;
+        pushToast({
+          title: next ? "Đã bật Chế độ Kiểm thử / QA" : "Đã tắt Chế độ Kiểm thử",
+          description: next
+            ? "Thanh mô phỏng tải & các nút QA đã được hiển thị."
+            : "Giao diện đã chuyển về chế độ Doanh nghiệp Production.",
+          tone: "info",
+        });
+        return next;
+      });
+    },
+    [pushToast]
+  );
+
   const toggleThemeMode = useCallback(() => {
     setThemeMode((prev) => {
-      const next = prev === "festival" ? "daylight" : "festival";
+      const next = prev === "dark" ? "daylight" : "dark";
       if (typeof document !== "undefined") {
-        document.documentElement.classList.toggle("theme-daylight", next === "daylight");
+        document.documentElement.classList.toggle("theme-dark", next === "dark");
       }
       return next;
     });
@@ -252,7 +351,8 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         });
         return;
       }
-      setVouchers((prev) =>
+      if (!goldenVouchers.some((voucher) => voucher.code === code && voucher.redisStock > 0)) return;
+      setGoldenVouchers((prev) =>
         prev.map((v) =>
           v.code === code && v.redisStock > 0 ? { ...v, redisStock: v.redisStock - 1 } : v
         )
@@ -265,58 +365,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         tone: "success",
       });
     },
-    [claimedVouchers, pushToast, triggerConfetti]
-  );
-
-  const applyVoucherToOrder = useCallback(
-    (orderId: string, code: string) => {
-      const voucher = vouchers.find((v) => v.code === code);
-      if (!voucher) return;
-
-      setOrders((prev) =>
-        prev.map((ord) => {
-          if (ord.id !== orderId) return ord;
-          const rawTotal = ord.unitPrice * ord.quantity;
-          if (rawTotal < voucher.minOrderValue) {
-            pushToast({
-              title: "Đơn hàng chưa đạt giá trị tối thiểu!",
-              description: `Mã ${code} yêu cầu đơn tối thiểu ${voucher.minOrderValue.toLocaleString("vi-VN")}đ.`,
-              tone: "warning",
-            });
-            return ord;
-          }
-          if (voucher.appliesTo !== "ALL" && voucher.appliesTo !== ord.itemType) {
-            pushToast({
-              title: "Mã không áp dụng cho danh mục này!",
-              description: `Mã ${code} chỉ áp dụng cho ${
-                voucher.appliesTo === "CONCERT_TICKET" ? "Vé Concert" : "Sản phẩm Flash Sale"
-              }.`,
-              tone: "warning",
-            });
-            return ord;
-          }
-
-          const discount =
-            voucher.discountType === "FIXED"
-              ? voucher.discountValue
-              : Math.min(voucher.maxDiscount, Math.round((rawTotal * voucher.discountValue) / 100));
-
-          pushToast({
-            title: `🎁 Đã áp mã ${code} (-${discount.toLocaleString("vi-VN")}đ)!`,
-            description: "Số tiền thanh toán đã được cập nhật tức thì.",
-            tone: "success",
-          });
-
-          return {
-            ...ord,
-            appliedVoucherCode: code,
-            discountAmount: discount,
-            totalAmount: Math.max(0, rawTotal - discount),
-          };
-        })
-      );
-    },
-    [pushToast, vouchers]
+    [claimedVouchers, goldenVouchers, pushToast, triggerConfetti]
   );
 
   const toggleReminder = useCallback(
@@ -341,12 +390,13 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
       return orders
         .filter(
           (o) =>
+            o.customerId === user?.id &&
             o.targetId === targetId &&
             (o.status === "PAID" || o.status === "PENDING_PAYMENT")
         )
         .reduce((sum, o) => sum + o.quantity, 0);
     },
-    [orders]
+    [orders, user?.id]
   );
 
   // Tick 10-minute (600s) hold countdown every second & auto-rollback expired holds to Redis!
@@ -552,29 +602,12 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
       selectedSeats?: string[];
       quantity: number;
     }) => {
-      // Require Phone Verification per Business Rule 5.2 (user_id + phone quota)
-      if (!currentUser.phoneVerified) {
-        setHunting({
-          active: true,
-          step: "REJECTED",
-          itemType,
-          targetId,
-          zoneId,
-          quantity,
-          title: "Yêu cầu Định danh SĐT & eKYC trước khi Săn Vé",
-          subtitle: currentUser.fullName,
-          unitPrice: 0,
-          image: "/images/waiting-room-mascot.jpg",
-          idempotencyKey: generateUUID(),
-          queuePosition: 0,
-          initialQueuePosition: 0,
-          rejectCode: "HTTP 401 · PHONE_EKYC_REQUIRED",
-          rejectReason:
-            "Theo quy tắc chống phe vé (Mục 5.2): Mỗi định danh (user_id + Số điện thoại chính chủ) mới được cấp Quota mua vé. Vui lòng xác thực OTP tại trang Tài khoản (/login)!",
-        });
+      if (!user) {
+        router.push(`/login?next=${encodeURIComponent(pathname)}`);
         return;
       }
 
+      // 1. Check Database Circuit Breaker (Section 5.7)
       if (telemetry.circuitBreakerState === "OPEN") {
         setHunting({
           active: true,
@@ -619,7 +652,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
             queuePosition: 0,
             initialQueuePosition: 0,
             rejectCode: "LUA RETURN -1 · QUOTA_EXCEEDED",
-            rejectReason: `Quy tắc Purchase Quota: Mỗi định danh (${currentUser.phone}) chỉ được mua tối đa ${evt.maxQuotaPerUser} vé cho sự kiện này (Đã giữ/mua ${alreadyBought} vé).`,
+            rejectReason: `Quy tắc Purchase Quota: Mỗi định danh (${user.phone}) chỉ được mua tối đa ${evt.maxQuotaPerUser} vé cho sự kiện này (Đã giữ/mua ${alreadyBought} vé).`,
           });
           return;
         }
@@ -737,16 +770,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         });
       }
     },
-    [
-      currentUser.fullName,
-      currentUser.phone,
-      currentUser.phoneVerified,
-      deals,
-      events,
-      getUserPurchasedCount,
-      telemetry.circuitBreakerState,
-      telemetry.trafficMode,
-    ]
+    [deals, events, getUserPurchasedCount, pathname, router, telemetry.circuitBreakerState, telemetry.trafficMode, user]
   );
 
   useEffect(() => {
@@ -768,7 +792,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
   }, [hunting?.step]);
 
   useEffect(() => {
-    if (!hunting || hunting.step !== "REDIS_LUA_LOCK") return;
+    if (!user || !hunting || hunting.step !== "REDIS_LUA_LOCK") return;
 
     const timeout = setTimeout(() => {
       const newOrderId = `ORD-2026-${Math.floor(10000 + Math.random() * 89999)}`;
@@ -803,6 +827,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
 
         const newOrder: OrderRecord = {
           id: newOrderId,
+          customerId: user.id,
           idempotencyKey: hunting.idempotencyKey,
           itemType: "CONCERT_TICKET",
           targetId: hunting.targetId,
@@ -836,6 +861,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
 
         const newOrder: OrderRecord = {
           id: newOrderId,
+          customerId: user.id,
           idempotencyKey: hunting.idempotencyKey,
           itemType: "FLASH_PRODUCT",
           targetId: hunting.targetId,
@@ -881,7 +907,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     }, 900);
 
     return () => clearTimeout(timeout);
-  }, [events, hunting, triggerConfetti]);
+  }, [events, hunting, triggerConfetti, user]);
 
   const completeAntiBotChallenge = useCallback((simulateBotFail?: boolean) => {
     if (simulateBotFail) {
@@ -907,8 +933,28 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     setHunting(null);
   }, []);
 
+  function createVoucher(voucher: Omit<DemoVoucher, "published">) {
+    if (user?.role !== "ORGANIZER_ADMIN") return;
+    setVouchers((current) => current.some((item) => item.code === voucher.code)
+      ? current
+      : [{ ...voucher, published: false }, ...current]);
+  }
+
+  function setVoucherPublished(code: string, published: boolean) {
+    if (user?.role !== "ORGANIZER_ADMIN") return;
+    setVouchers((current) => current.map((voucher) => voucher.code === code ? { ...voucher, published } : voucher));
+  }
+
   const completePayment = useCallback(
-    (orderId: string, method: PaymentMethod) => {
+    (
+      orderId: string,
+      method: PaymentMethod,
+      extras?: {
+        attendee?: AttendeeInfo;
+        vatInfo?: VatInvoiceInfo;
+        voucherCode?: string;
+      }
+    ) => {
       setOrders((prev) =>
         prev.map((ord) => {
           if (ord.id !== orderId) return ord;
@@ -925,10 +971,21 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
           }
           if (ord.status !== "PENDING_PAYMENT") return ord;
 
+          let discount = 0;
+          if (extras?.voucherCode) {
+            const quote = quoteCheckoutVoucher(extras.voucherCode, vouchers, goldenVouchers, claimedVouchers, prev, ord, Date.now());
+            if ("error" in quote) {
+              pushToast({ title: "Chưa thể thanh toán", description: quote.error, tone: "warning" });
+              return ord;
+            }
+            discount = quote.discount;
+          }
+          const finalTotal = Math.max(0, ord.totalAmount - discount);
+
           triggerConfetti();
           pushToast({
             title: "🎉 Thanh toán thành công & Phát hành E-Ticket!",
-            description: `Webhook IPN xác nhận đơn ${ord.id}. Vé điện tử Hologram đã sẵn sàng trong Ví của bạn!`,
+            description: `Xác nhận đơn ${ord.id}. Vé điện tử Hologram đã sẵn sàng trong Ví vé của bạn!`,
             tone: "success",
           });
 
@@ -963,11 +1020,147 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
             paidAt: "Vừa xong (Webhook IPN Verified)",
             holdSecondsLeft: 0,
             qrTokenSeed: `FS-PAID-${ord.id}-${Date.now().toString().slice(-4)}`,
+            ticketStatus: "UNUSED",
+            attendee: extras?.attendee || ord.attendee,
+            vatInfo: extras?.vatInfo || ord.vatInfo,
+            voucherCode: extras?.voucherCode || ord.voucherCode,
+            discountAmount: discount,
+            totalAmount: finalTotal,
           };
         })
       );
     },
-    [pushToast, triggerConfetti]
+    [claimedVouchers, goldenVouchers, pushToast, triggerConfetti, vouchers]
+  );
+
+  const cancelOrderHold = useCallback(
+    (orderId: string) => {
+      setOrders((prev) =>
+        prev.map((ord) => {
+          if (ord.id !== orderId || ord.status !== "PENDING_PAYMENT") return ord;
+
+          if (ord.itemType === "CONCERT_TICKET" && ord.zoneId) {
+            setEvents((evts) =>
+              evts.map((e) =>
+                e.id !== ord.targetId
+                  ? e
+                  : {
+                      ...e,
+                      zones: e.zones.map((z) =>
+                        z.id !== ord.zoneId
+                          ? z
+                          : {
+                              ...z,
+                              redisStock: Math.min(z.initialStock, z.redisStock + ord.quantity),
+                            }
+                      ),
+                    }
+              )
+            );
+          } else {
+            setDeals((dls) =>
+              dls.map((d) =>
+                d.id !== ord.targetId
+                  ? d
+                  : {
+                      ...d,
+                      redisStock: Math.min(d.initialStock, d.redisStock + ord.quantity),
+                    }
+              )
+            );
+          }
+
+          return {
+            ...ord,
+            holdSecondsLeft: 0,
+            status: "EXPIRED_CANCELLED",
+          };
+        })
+      );
+
+      pushToast({
+        title: "Đã hủy giữ chỗ & hoàn vé về kho",
+        description: `Đơn ${orderId} đã được hủy chủ động, tồn kho và hạn mức mua đã được giải phóng.`,
+        tone: "info",
+      });
+    },
+    [pushToast]
+  );
+
+  const transferTicket = useCallback(
+    (orderId: string, recipientEmail: string, recipientPhone: string) => {
+      setOrders((prev) =>
+        prev.map((ord) => {
+          if (ord.id !== orderId || ord.status !== "PAID") return ord;
+          return {
+            ...ord,
+            ticketStatus: "TRANSFERRED",
+            transferredTo: `${recipientEmail} (${recipientPhone})`,
+            qrTokenSeed: `FS-TRF-${ord.id}-${Date.now().toString().slice(-4)}`,
+          };
+        })
+      );
+      pushToast({
+        title: "Chuyển nhượng vé chính chủ thành công",
+        description: `Vé ${orderId} đã được chuyển cho ${recipientEmail}. Mã QR cũ đã bị vô hiệu hóa.`,
+        tone: "success",
+      });
+    },
+    [pushToast]
+  );
+
+  const checkInTicket = useCallback(
+    (orderId: string, gate: string) => {
+      const target = orders.find(
+        (o) => o.id.toLowerCase() === orderId.trim().toLowerCase()
+      );
+      if (!target) {
+        return { ok: false, message: `Không tìm thấy mã vé "${orderId}" trên hệ thống.` };
+      }
+      if (target.status !== "PAID") {
+        return {
+          ok: false,
+          message: `Vé ${target.id} chưa thanh toán hoặc đã hủy (Trạng thái: ${target.status}).`,
+          order: target,
+        };
+      }
+      if (target.ticketStatus === "CHECKED_IN") {
+        return {
+          ok: false,
+          message: `CẢNH BÁO: Vé ${target.id} ĐÃ ĐƯỢC CHECK-IN lúc ${target.checkedInAt} tại ${target.checkedInGate}!`,
+          order: target,
+        };
+      }
+      if (target.ticketStatus === "TRANSFERRED") {
+        return {
+          ok: false,
+          message: `Vé ${target.id} đã được chuyển nhượng cho ${target.transferredTo}. Vui lòng dùng mã vé mới.`,
+          order: target,
+        };
+      }
+
+      const nowStr = new Date().toLocaleTimeString("vi-VN");
+      const updatedOrder: OrderRecord = {
+        ...target,
+        ticketStatus: "CHECKED_IN",
+        checkedInAt: nowStr,
+        checkedInGate: gate,
+      };
+      setOrders((prev) =>
+        prev.map((o) => (o.id === target.id ? updatedOrder : o))
+      );
+      pushToast({
+        title: `Check-in hợp lệ · ${target.id}`,
+        description: `${target.title} (${target.quantity} vé) đã qua cổng ${gate}.`,
+        tone: "success",
+      });
+      return {
+        ok: true,
+        message: `HỢP LỆ — Mời khán giả vào cổng ${gate} (${target.quantity} vé).`,
+        order: updatedOrder,
+      };
+    },
+    [orders, pushToast]
   );
 
   const simulateDuplicatePaymentSpam = useCallback(
@@ -1059,15 +1252,13 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
       customOrderId?: string
     ): GateScanLog => {
       const targetTicket =
-        orders.find((o) => o.id === customOrderId) ||
-        orders.find((o) => o.status === "PAID" && o.itemType === "CONCERT_TICKET") ||
-        orders[0];
+        orders.find((o) => o.status === "PAID" && o.itemType === "CONCERT_TICKET" && (!customOrderId || o.id === customOrderId));
 
       const nowStr = new Date().toTimeString().slice(0, 8);
       let entry: GateScanLog;
 
       if (mode === "VALID_OWN" && targetTicket) {
-        if (targetTicket.checkedInAt) {
+        if (targetTicket.checkedInAt || targetTicket.ticketStatus === "TRANSFERRED") {
           entry = {
             id: generateUUID(),
             scannedAt: nowStr,
@@ -1077,11 +1268,13 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
             seatInfo: (targetTicket.seatCodes || ["VIP #01"]).join(", "),
             gateName: targetTicket.gate || "CỔNG FAST-TRACK A1",
             verdict: "ALREADY_CHECKED_IN",
-            message: `CẢNH BÁO QUÉT TRÙNG: Vé này đã được check-in lúc ${targetTicket.checkedInAt}!`,
+            message: targetTicket.ticketStatus === "TRANSFERRED"
+              ? "Vé đã chuyển nhượng. Hãy dùng mã vé mới."
+              : `CẢNH BÁO QUÉT TRÙNG: Vé này đã được check-in lúc ${targetTicket.checkedInAt}!`,
           };
         } else {
           setOrders((prev) =>
-            prev.map((o) => (o.id === targetTicket.id ? { ...o, checkedInAt: nowStr } : o))
+            prev.map((o) => (o.id === targetTicket.id ? { ...o, checkedInAt: nowStr, checkedInGate: targetTicket.gate || "CỔNG FAST-TRACK A1", ticketStatus: "CHECKED_IN" } : o))
           );
           triggerConfetti();
           entry = {
@@ -1157,7 +1350,7 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         redisStock: Math.max(d.redisStock, Math.floor(d.initialStock * 0.25)),
       }))
     );
-    setVouchers((prev) =>
+    setGoldenVouchers((prev) =>
       prev.map((v) => ({
         ...v,
         redisStock: Math.max(v.redisStock, Math.floor(v.initialStock * 0.3)),
@@ -1405,13 +1598,22 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
     <FlashContext.Provider
       value={{
         themeMode,
+        vouchers,
+        createVoucher,
+        setVoucherPublished,
         toggleThemeMode,
+        user,
+        loginUser,
+        logoutUser,
+        updateProfileName,
+        simulationMode,
+        toggleSimulationMode,
         currentUser,
         switchUserPersona,
         verifyPhoneAndEkyc,
         events,
         deals,
-        vouchers,
+        goldenVouchers,
         claimedVouchers,
         remindedIds,
         orders,
@@ -1428,12 +1630,14 @@ export function FlashProvider({ children }: { children: React.ReactNode }) {
         pushToast,
         triggerConfetti,
         claimVoucher,
-        applyVoucherToOrder,
         toggleReminder,
         startHuntFlow,
         completeAntiBotChallenge,
         closeHuntModal,
         completePayment,
+        cancelOrderHold,
+        transferTicket,
+        checkInTicket,
         simulateDuplicatePaymentSpam,
         forceExpireOrderHold,
         scanTicketAtGate,

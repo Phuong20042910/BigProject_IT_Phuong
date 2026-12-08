@@ -14,8 +14,8 @@ import { useFlash } from "@/context/flash-context";
 import { cn, formatVND } from "@/lib/utils";
 
 export default function GoldenVouchersPage() {
-  const { vouchers, claimedVouchers, claimVoucher, orders } = useFlash();
-  const pendingOrder = orders.find((o) => o.status === "PENDING_PAYMENT");
+  const { goldenVouchers: vouchers, claimedVouchers, claimVoucher, orders, user } = useFlash();
+  const pendingOrder = orders.find((o) => o.status === "PENDING_PAYMENT" && o.customerId === user?.id);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 space-y-10">
