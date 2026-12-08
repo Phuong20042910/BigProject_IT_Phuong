@@ -1,32 +1,33 @@
 /* =========================================================
-   Enterprise Light Theme Tokens (Dành cho B2B Portal, HR, Admin)
-   Tông màu: Clean Slate (#F8FAFC) + Enterprise Cobalt (#2563EB)
+   codespace Light Theme Tokens (Mặc định theo Figma UI/UX)
+   Tông màu: Soft Mint-Gray (#F7F9F8) + Emerald Teal (#0D8A6A) + Deep Forest (#103B30)
    ========================================================= */
 
+:root,
 [data-theme="light"] {
   color-scheme: light;
 
   /* Surface & Neutrals */
-  --bg: #f8fafc;
-  --surface: #ffffff;
+  --bg: #f7f9f8;
+  --surface: #f2f5f4;
   --card: #ffffff;
-  --elevated: #f1f5f9;
-  --line: #e2e8f0;
-  --line-strong: #cbd5e1;
+  --elevated: #edf2f0;
+  --line: #e4ebe8;
+  --line-strong: #cdd9d4;
 
   /* Typography */
-  --fg: #0f172a;
-  --muted: #475569;
-  --subtle: #64748b;
+  --fg: #111c18;
+  --muted: #586b64;
+  --subtle: #82948d;
 
-  /* Brand & Accent (Enterprise Cobalt & Cyan) */
-  --primary: #2563eb;
+  /* Brand & Accent (codespace Emerald Teal & Deep Forest) */
+  --primary: #0d8a6a;
   --primary-fg: #ffffff;
-  --accent: #0284c7;
+  --accent: #103b30;
 
   /* Semantic Status (Judge & Contest) */
-  --success: #059669;
-  --danger: #dc2626;
-  --warning: #d97706;
-  --info: #0284c7;
+  --success: #0d8a6a;
+  --danger: #d14343;
+  --warning: #c47f17;
+  --info: #0f766e;
 }

@@ -3,31 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
+  AlertCircle,
+  ArrowRight,
   ArrowUpRight,
   Check,
-  CheckCircle2,
-  Clock,
+  ChevronLeft,
   Copy,
-  Cpu,
-  FileCode2,
-  History,
-  RotateCcw,
   Search,
-  ShieldCheck,
-  Sparkles,
-  Terminal,
-  Trophy,
-  Zap,
 } from "lucide-react";
 import { SUBMISSIONS } from "@/lib/mock/judge";
+import { PROBLEMS } from "@/lib/mock/problems";
 import { VERDICT_LABEL, type Verdict } from "@/lib/types";
 import { cn, formatNumber } from "@/lib/utils";
 import { Badge, VerdictBadge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, StatCard } from "@/components/ui/card";
-import { Callout, PageHeader, Table } from "@/components/ui/misc";
-import { Segmented } from "@/components/ui/tabs";
+import { Card, StatCard } from "@/components/ui/card";
+import { Table } from "@/components/ui/misc";
+import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import {
   buildDeterministicTests,
@@ -35,13 +26,16 @@ import {
   getLanguageLabel,
 } from "./submission-utils";
 
-type VerdictFilter = "ALL" | Verdict;
+type DetailTab = "tests" | "source" | "logs" | "history";
+
+const TEST_LABELS = ["Mẫu", "Trùng giá trị", "Số âm", "Biên nhỏ nhất", "Dữ liệu lớn"];
 
 export function SubmissionsView() {
   const { toast } = useToast();
-  const [verdictFilter, setVerdictFilter] = useState<VerdictFilter>("ALL");
-  const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string>(SUBMISSIONS[0]?.id ?? "");
+  const [activeTab, setActiveTab] = useState<DetailTab>("tests");
+  const [showAllTests, setShowAllTests] = useState(false);
+  const [query, setQuery] = useState("");
   const [copiedCode, setCopiedCode] = useState(false);
 
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -52,52 +46,47 @@ export function SubmissionsView() {
     };
   }, []);
 
-  // Tính toán các chỉ số thống kê từ SUBMISSIONS
-  const stats = useMemo(() => {
-    const total = SUBMISSIONS.length;
-    const acList = SUBMISSIONS.filter((s) => s.verdict === "AC");
-    const acRate = total > 0 ? ((acList.length / total) * 100).toFixed(1).replace(".", ",") : "0";
-    const bestAc = acList.reduce<(typeof SUBMISSIONS)[number] | null>((best, cur) => {
-      if (cur.timeMs == null) return best;
-      if (!best || (best.timeMs ?? Infinity) > cur.timeMs) return cur;
-      return best;
-    }, null);
+  const selected = useMemo(
+    () => SUBMISSIONS.find((s) => s.id === selectedId) ?? SUBMISSIONS[0],
+    [selectedId],
+  );
 
-    return {
-      total,
-      acCount: acList.length,
-      acRate,
-      bestTimeMs: bestAc?.timeMs ?? 80,
-      bestProblemId: bestAc?.problemId ?? "P001",
-    };
-  }, []);
+  const testBreakdown = useMemo(
+    () => (selected ? buildDeterministicTests(selected) : []),
+    [selected],
+  );
 
-  // Lọc danh sách bài nộp
-  const filteredSubmissions = useMemo(() => {
+  const filteredHistory = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return SUBMISSIONS.filter((s) => {
-      if (verdictFilter !== "ALL" && s.verdict !== verdictFilter) return false;
-      if (q) {
-        const hitId = s.id.toLowerCase().includes(q);
-        const hitPid = s.problemId.toLowerCase().includes(q);
-        const hitTitle = s.problemTitle.toLowerCase().includes(q);
-        if (!hitId && !hitPid && !hitTitle) return false;
-      }
-      return true;
-    });
-  }, [verdictFilter, query]);
-
-  const selectedSubmission = useMemo(() => {
-    return (
-      filteredSubmissions.find((s) => s.id === selectedId) ??
-      filteredSubmissions[0] ??
-      null
+    if (!q) return SUBMISSIONS;
+    return SUBMISSIONS.filter(
+      (s) =>
+        s.id.toLowerCase().includes(q) ||
+        s.problemId.toLowerCase().includes(q) ||
+        s.problemTitle.toLowerCase().includes(q) ||
+        s.verdict.toLowerCase().includes(q),
     );
-  }, [filteredSubmissions, selectedId]);
+  }, [query]);
 
-  const testBreakdown = useMemo(() => {
-    return selectedSubmission ? buildDeterministicTests(selectedSubmission) : [];
-  }, [selectedSubmission]);
+  const nextProblem = useMemo(() => {
+    if (!selected) return PROBLEMS[0];
+    return PROBLEMS.find((p) => p.id !== selected.problemId) ?? PROBLEMS[0];
+  }, [selected]);
+
+  if (!selected) {
+    return (
+      <Card className="p-10 text-center text-sm text-muted">
+        Chưa có bài nộp nào. Hãy chọn một bài tập để bắt đầu luyện tập.
+      </Card>
+    );
+  }
+
+  const passedCount = testBreakdown.filter((t) => t.status === "AC").length;
+  const passPct = selected.totalTests > 0 ? Math.round((passedCount / selected.totalTests) * 100) : 0;
+  const isAc = selected.verdict === "AC";
+  const isWarn = selected.verdict === "TLE" || selected.verdict === "MLE";
+  const memMb = selected.memoryKb != null ? (selected.memoryKb / 1024).toFixed(1).replace(".", ",") : "—";
+  const visibleTests = showAllTests ? testBreakdown : testBreakdown.slice(0, 5);
 
   const handleCopySource = (code: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard) {
@@ -109,352 +98,383 @@ export function SubmissionsView() {
     toast({ title: "Đã sao chép mã nguồn bài nộp", tone: "info" });
   };
 
-  const resetFilters = () => {
-    setVerdictFilter("ALL");
-    setQuery("");
-  };
-
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Học tập & Thi đấu"
-        title="Lịch sử nộp bài"
-        description="Tra cứu kết quả chấm chi tiết từng test case, nhật ký biên dịch/thực thi và xem lại mã nguồn đã gửi vào Docker Sandbox."
-        actions={
-          <Link
-            href="/problems"
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-xs font-medium text-primary-fg shadow-sm shadow-primary/20 transition-colors hover:bg-primary/90"
-          >
-            <Terminal className="size-4" />
-            Tiếp tục luyện tập
-          </Link>
-        }
-      />
+      {/* Breadcrumb + Heading + Back Button (matches Figma Screen 3) */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-xs text-muted">
+            <span>Bài nộp</span>
+            <span>/</span>
+            <span className="font-mono font-medium text-fg">#SUB-{selected.id}</span>
+          </div>
+          <h1 className="mt-1 text-[28px] font-bold tracking-tight text-fg">Kết quả bài nộp</h1>
+        </div>
 
-      {/* Top StatCards */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Tổng số lần nộp"
-          value={`${stats.total} lượt`}
-          hint="Lưu trữ đầy đủ mã nguồn & log biên dịch"
-          icon={<History />}
-          tone="primary"
-        />
-        <StatCard
-          label="Tỷ lệ AC"
-          value={`${stats.acRate}%`}
-          hint={`${stats.acCount} / ${stats.total} lượt đạt Accepted`}
-          icon={<CheckCircle2 />}
-          tone="success"
-        />
-        <StatCard
-          label="Lỗi thường gặp nhất"
-          value="TLE / WA"
-          hint="Quá thời gian O(N²) & sai trường hợp biên"
-          icon={<AlertTriangle />}
-          tone="warning"
-        />
-        <StatCard
-          label="Thời gian chạy tốt nhất"
-          value={`${stats.bestTimeMs} ms`}
-          hint={`Bài ${stats.bestProblemId} · C++20 (GCC 12) tối ưu O(N)`}
-          icon={<Zap />}
-          tone="info"
-        />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            aria-label="Chọn bài nộp"
+            value={selected.id}
+            onChange={(e) => {
+              setSelectedId(e.target.value);
+              setShowAllTests(false);
+            }}
+            className="h-9 cursor-pointer rounded-xl border border-line bg-card px-3 text-xs font-medium text-fg outline-none hover:border-line-strong focus:border-primary"
+          >
+            {SUBMISSIONS.map((s) => (
+              <option key={s.id} value={s.id}>
+                #SUB-{s.id} · {s.problemId} ({s.verdict})
+              </option>
+            ))}
+          </select>
+
+          <Link
+            href={`/problems/${selected.problemId}`}
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-line bg-card px-4 text-xs font-medium text-fg transition-colors hover:border-line-strong hover:bg-surface"
+          >
+            <ChevronLeft className="size-3.5" />
+            Quay lại bài tập
+          </Link>
+        </div>
       </div>
 
-      {/* Filter Bar */}
-      <Card className="p-4">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-muted">Kết quả chấm:</span>
-            <Segmented<VerdictFilter>
-              size="sm"
-              value={verdictFilter}
-              onChange={setVerdictFilter}
-              items={[
-                { value: "ALL", label: "Tất cả" },
-                { value: "AC", label: "AC" },
-                { value: "WA", label: "WA" },
-                { value: "TLE", label: "TLE" },
-                { value: "MLE", label: "MLE" },
-                { value: "RE", label: "RE" },
-                { value: "CE", label: "CE" },
-              ]}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tìm theo mã nộp (#784512) hoặc bài tập..."
-                className="input h-9 pl-9 text-xs"
-              />
-            </div>
-            {(verdictFilter !== "ALL" || query.trim() !== "") && (
-              <Button variant="ghost" size="sm" onClick={resetFilters}>
-                <RotateCcw className="size-3.5" />
-                Xóa lọc
-              </Button>
+      {/* Hero Verdict Banner */}
+      <div
+        className={cn(
+          "flex flex-wrap items-center justify-between gap-4 rounded-2xl border px-6 py-5",
+          isAc
+            ? "border-[#c7ebd9] bg-[#e9f7f0]"
+            : isWarn
+              ? "border-[#f5dfb2] bg-[#fef7e6]"
+              : "border-[#f4cdcd] bg-[#fdf0f0]",
+        )}
+      >
+        <div className="flex items-center gap-4">
+          <div
+            className={cn(
+              "flex size-11 shrink-0 items-center justify-center rounded-full",
+              isAc
+                ? "bg-[#c9eddc] text-[#0d8a6a]"
+                : isWarn
+                  ? "bg-[#fae6be] text-[#c47f17]"
+                  : "bg-[#f8d3d3] text-[#d14343]",
             )}
+          >
+            {isAc ? <Check className="size-6 stroke-[2.5]" /> : <AlertCircle className="size-6" />}
+          </div>
+          <div>
+            <div
+              className={cn(
+                "text-xl font-bold tracking-tight",
+                isAc ? "text-[#0d8a6a]" : isWarn ? "text-[#b87615]" : "text-[#c83a3a]",
+              )}
+            >
+              {VERDICT_LABEL[selected.verdict]}
+            </div>
+            <p className="mt-0.5 text-xs text-muted">
+              {isAc
+                ? `Chính xác! Bạn đã vượt qua toàn bộ ${selected.totalTests} test case.`
+                : `Đạt ${passedCount}/${selected.totalTests} test case${selected.failedAt ? ` · Dừng tại test #${selected.failedAt}` : ""}.`}
+            </p>
           </div>
         </div>
-      </Card>
 
-      {/* Master-Detail Grid */}
-      <div className="grid items-start gap-6 xl:grid-cols-[1.2fr_1fr]">
-        {/* Master Table */}
-        <Card className="overflow-hidden">
-          <CardHeader
-            icon={<Trophy />}
-            title={`Danh sách lượt nộp (${filteredSubmissions.length})`}
-            description="Chọn một hàng để mở bảng phân tích chi tiết từng test ẩn ở khung bên phải"
-          />
+        <div className="text-right">
+          {isAc && (
+            <div className="inline-block rounded-lg bg-[#d4f2e3] px-3 py-1 text-xs font-semibold text-[#0d8a6a]">
+              +20 điểm luyện tập
+            </div>
+          )}
+          <div className="mt-1.5 text-xs text-muted">
+            {selected.problemId}. {selected.problemTitle}
+          </div>
+        </div>
+      </div>
 
-          <Table>
-            <thead>
-              <tr>
-                <th>Mã nộp</th>
-                <th>Bài tập</th>
-                <th>Ngôn ngữ</th>
-                <th>Kết quả</th>
-                <th>Thời gian</th>
-                <th>Bộ nhớ</th>
-                <th className="text-right">Thời điểm</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredSubmissions.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center">
-                    <div className="space-y-2">
-                      <div className="text-sm font-medium text-fg">Không có lượt nộp nào khớp bộ lọc</div>
-                      <p className="text-xs text-muted">Hãy chọn trạng thái chấm khác hoặc xóa từ khóa tìm kiếm.</p>
-                      <Button variant="secondary" size="sm" onClick={resetFilters}>
-                        <RotateCcw className="size-3.5" />
-                        Hiển thị tất cả
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                filteredSubmissions.map((s) => {
-                  const active = selectedSubmission?.id === s.id;
-                  return (
-                    <tr
-                      key={s.id}
-                      onClick={() => setSelectedId(s.id)}
-                      className={cn(
-                        "cursor-pointer transition-colors",
-                        active ? "bg-primary/10" : "hover:bg-elevated/50",
-                      )}
-                    >
-                      <td className="font-mono text-xs font-semibold text-primary">#{s.id}</td>
-                      <td>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <Link
-                            href={`/problems/${s.problemId}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="font-medium text-fg hover:text-primary hover:underline"
-                          >
-                            <span className="font-mono text-xs text-muted">{s.problemId}</span> · {s.problemTitle}
-                          </Link>
-                          {s.contestId && (
-                            <Badge tone="warning" className="px-1.5 py-0 text-[10px]">
-                              Contest
-                            </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className="text-xs text-muted">{getLanguageLabel(s.language)}</td>
-                      <td>
-                        <VerdictBadge verdict={s.verdict} />
-                      </td>
-                      <td className="font-mono text-xs tabular-nums text-fg">
-                        {s.timeMs != null ? `${s.timeMs} ms` : "—"}
-                      </td>
-                      <td className="font-mono text-xs tabular-nums text-muted">
-                        {s.memoryKb != null ? `${formatNumber(s.memoryKb)} KB` : "—"}
-                      </td>
-                      <td className="text-right font-mono text-xs whitespace-nowrap text-subtle">
-                        {formatSubmissionTime(s.submittedAt)}
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </Table>
-        </Card>
+      {/* Main 2-Column Layout */}
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_320px]">
+        {/* Left Column: 3 KPIs + Tabbed Details + Next Challenge Banner */}
+        <div className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard
+              label="Test case"
+              value={`${passedCount} / ${selected.totalTests}`}
+              hint={`${passPct}% hoàn thành`}
+              tone={isAc ? "success" : "warning"}
+            />
+            <StatCard
+              label="Thời gian chạy"
+              value={selected.timeMs != null ? `${selected.timeMs} ms` : "—"}
+              hint="Giới hạn: 1.000 ms"
+            />
+            <StatCard
+              label="Bộ nhớ sử dụng"
+              value={memMb !== "—" ? `${memMb} MB` : "—"}
+              hint="Giới hạn: 128 MB"
+            />
+          </div>
 
-        {/* Detail Pane */}
-        {selectedSubmission ? (
           <Card className="overflow-hidden">
-            <CardHeader
-              icon={<FileCode2 className="text-primary" />}
-              title={
-                <span className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-primary">#{selectedSubmission.id}</span>
-                  <VerdictBadge verdict={selectedSubmission.verdict} />
-                  <span>{VERDICT_LABEL[selectedSubmission.verdict]}</span>
-                </span>
-              }
-              description={
-                <span>
-                  Bài{" "}
-                  <Link
-                    href={`/problems/${selectedSubmission.problemId}`}
-                    className="font-medium text-fg hover:text-primary hover:underline"
-                  >
-                    {selectedSubmission.problemId} · {selectedSubmission.problemTitle}
-                  </Link>{" "}
-                  · Nộp lúc {formatSubmissionTime(selectedSubmission.submittedAt)}
-                </span>
-              }
+            <Tabs<DetailTab>
+              value={activeTab}
+              onChange={setActiveTab}
+              items={[
+                { value: "tests", label: "Test case" },
+                { value: "source", label: "Mã nguồn đã nộp" },
+                { value: "logs", label: "Nhật ký thực thi" },
+                { value: "history", label: `Lịch sử (${SUBMISSIONS.length})` },
+              ]}
             />
 
-            <CardBody className="space-y-4">
-              {/* Tóm tắt thông số thực thi */}
-              <div className="grid grid-cols-3 gap-2.5 rounded-xl border border-line bg-surface p-3 text-xs">
-                <div>
-                  <div className="text-subtle">Ngôn ngữ</div>
-                  <div className="mt-0.5 font-medium text-fg">{getLanguageLabel(selectedSubmission.language)}</div>
-                </div>
-                <div>
-                  <div className="text-subtle">Thời gian cực đại</div>
-                  <div className="mt-0.5 flex items-center gap-1 font-mono font-semibold text-fg">
-                    <Clock className="size-3.5 text-info" />
-                    {selectedSubmission.timeMs != null ? `${selectedSubmission.timeMs} ms` : "—"}
+            {activeTab === "tests" && (
+              <div>
+                <div className="flex items-center justify-between px-5 pt-4 pb-2">
+                  <div className="text-sm font-semibold text-fg">
+                    {isAc ? "Tất cả test case đều đạt" : `Kết quả chi tiết (${passedCount}/${selected.totalTests} đạt)`}
                   </div>
-                </div>
-                <div>
-                  <div className="text-subtle">Bộ nhớ đỉnh</div>
-                  <div className="mt-0.5 flex items-center gap-1 font-mono font-semibold text-fg">
-                    <Cpu className="size-3.5 text-accent" />
-                    {selectedSubmission.memoryKb != null
-                      ? `${formatNumber(selectedSubmission.memoryKb)} KB`
-                      : "—"}
-                  </div>
-                </div>
-              </div>
-
-              {/* Compile / Runtime Error Log nếu có */}
-              {(selectedSubmission.compileLog || selectedSubmission.runtimeLog) && (
-                <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-danger">
-                    {selectedSubmission.compileLog
-                      ? "Nhật ký lỗi biên dịch (Compilation Log)"
-                      : "Nhật ký lỗi thực thi (Runtime Error Trace)"}
-                  </div>
-                  <pre className="overflow-x-auto rounded-lg border border-danger/35 bg-danger/8 p-3 font-mono text-xs leading-relaxed text-danger">
-                    {selectedSubmission.compileLog ?? selectedSubmission.runtimeLog}
-                  </pre>
-                </div>
-              )}
-
-              {/* Bảng chi tiết từng Test Case */}
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-fg">
-                    Chi tiết từng test ẩn ({testBreakdown.filter((t) => t.status === "AC").length}/
-                    {selectedSubmission.totalTests} đạt AC)
-                  </span>
-                  {selectedSubmission.failedAt && selectedSubmission.verdict !== "AC" && (
-                    <span className="font-mono text-[11px] text-warning">
-                      Dừng sớm từ test #{selectedSubmission.failedAt}
-                    </span>
-                  )}
+                  <Badge tone={isAc ? "success" : "warning"}>{passedCount} passed</Badge>
                 </div>
 
-                <div className="max-h-64 overflow-y-auto rounded-xl border border-line bg-surface">
-                  <Table>
-                    <thead>
-                      <tr>
-                        <th>Test</th>
-                        <th>Trạng thái</th>
-                        <th>Thời gian</th>
-                        <th className="text-right">Bộ nhớ</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {testBreakdown.map((tc) => (
+                <Table>
+                  <thead>
+                    <tr>
+                      <th>Test case</th>
+                      <th>Trạng thái</th>
+                      <th>Thời gian</th>
+                      <th className="text-right">Bộ nhớ</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {visibleTests.map((tc) => {
+                      const label = TEST_LABELS[(tc.index - 1) % TEST_LABELS.length];
+                      const tcMb =
+                        tc.memoryKb != null ? `${(tc.memoryKb / 1024).toFixed(1).replace(".", ",")} MB` : "—";
+                      return (
                         <tr key={tc.index}>
-                          <td className="font-mono text-xs font-medium text-muted">Test #{tc.index}</td>
+                          <td className="font-mono text-xs text-muted">
+                            #{String(tc.index).padStart(2, "0")} · {label}
+                          </td>
                           <td>
-                            {tc.status === "SKIPPED" ? (
-                              <span className="inline-flex items-center gap-1.5 text-xs text-subtle">
-                                <VerdictBadge verdict="SKIPPED" />
-                                <span>Bỏ qua</span>
+                            {tc.status === "AC" ? (
+                              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+                                <Check className="size-3.5 stroke-[2.5]" />
+                                Accepted
                               </span>
                             ) : (
                               <VerdictBadge verdict={tc.status} />
                             )}
                           </td>
-                          <td className="font-mono text-xs tabular-nums text-fg">
+                          <td className="font-mono text-xs text-muted">
                             {tc.timeMs != null ? `${tc.timeMs} ms` : "—"}
                           </td>
-                          <td className="text-right font-mono text-xs tabular-nums text-muted">
-                            {tc.memoryKb != null ? `${formatNumber(tc.memoryKb)} KB` : "—"}
-                          </td>
+                          <td className="text-right font-mono text-xs text-muted">{tcMb}</td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </Table>
+                      );
+                    })}
+                  </tbody>
+                </Table>
+
+                <div className="space-y-3 px-5 py-4">
+                  {testBreakdown.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllTests((v) => !v)}
+                      className="cursor-pointer text-xs font-semibold text-primary hover:underline"
+                    >
+                      {showAllTests
+                        ? "Thu gọn danh sách ↑"
+                        : `Xem ${testBreakdown.length - 5} test case còn lại ↓`}
+                    </button>
+                  )}
+
+                  <div className="rounded-xl bg-surface px-4 py-3 text-xs text-muted">
+                    Dữ liệu của test ẩn được bảo mật để đảm bảo tính công bằng.
+                  </div>
                 </div>
               </div>
+            )}
 
-              {/* Mã nguồn bài nộp */}
-              <div className="space-y-1.5">
+            {activeTab === "source" && (
+              <div className="space-y-3 p-5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-fg">Mã nguồn bài nộp</span>
+                  <span className="text-xs font-medium text-muted">
+                    Ngôn ngữ: <strong className="text-fg">{getLanguageLabel(selected.language)}</strong>
+                  </span>
                   <button
                     type="button"
-                    onClick={() => handleCopySource(selectedSubmission.sourceCode)}
-                    className="inline-flex items-center gap-1 rounded-md border border-line bg-elevated px-2 py-1 text-[11px] text-muted transition-colors hover:border-line-strong hover:text-fg"
+                    onClick={() => handleCopySource(selected.sourceCode)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-medium text-fg hover:bg-surface"
                   >
-                    {copiedCode ? (
-                      <>
-                        <Check className="size-3 text-success" />
-                        Đã sao chép
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="size-3" />
-                        Sao chép code
-                      </>
-                    )}
+                    {copiedCode ? <Check className="size-3.5 text-primary" /> : <Copy className="size-3.5" />}
+                    {copiedCode ? "Đã sao chép" : "Sao chép mã nguồn"}
                   </button>
                 </div>
-                <pre className="max-h-48 overflow-auto rounded-lg border border-line bg-[#0f131c] p-3.5 font-mono text-xs leading-relaxed text-fg">
-                  {selectedSubmission.sourceCode}
+                <pre className="max-h-96 overflow-auto rounded-xl bg-[#0f1922] p-4 font-mono text-xs leading-relaxed text-slate-200">
+                  {selected.sourceCode}
                 </pre>
               </div>
+            )}
 
-              {/* Callout bảo mật bộ test ẩn */}
-              <Callout tone="info" icon={<ShieldCheck />} title="Chính sách bảo mật dữ liệu Test ẩn">
-                Hệ thống chỉ công bố trạng thái chấm, thời gian và bộ nhớ của từng test ẩn. Dữ liệu Input/Output gốc
-                không bao giờ được trả về trình duyệt nhằm bảo vệ ngân hàng đề và chống học vẹt đáp án.
-              </Callout>
+            {activeTab === "logs" && (
+              <div className="p-5">
+                {selected.compileLog || selected.runtimeLog ? (
+                  <pre className="overflow-x-auto rounded-xl border border-danger/25 bg-danger/6 p-4 font-mono text-xs leading-relaxed text-danger">
+                    {selected.compileLog ?? selected.runtimeLog}
+                  </pre>
+                ) : (
+                  <div className="rounded-xl bg-surface p-4 text-xs text-muted">
+                    Không có lỗi biên dịch hoặc lỗi thực thi. Container thoát sạch với exit code <code className="font-mono font-semibold text-primary">0</code>.
+                  </div>
+                )}
+              </div>
+            )}
 
-              {/* Action Link Button */}
-              <Link
-                href={`/problems/${selectedSubmission.problemId}`}
-                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-fg shadow-sm shadow-primary/20 transition-colors hover:bg-primary/90"
-              >
-                <Sparkles className="size-4" />
-                Mở trong IDE / Hỏi AI Tutor
-                <ArrowUpRight className="size-4" />
-              </Link>
-            </CardBody>
+            {activeTab === "history" && (
+              <div>
+                <div className="border-b border-line px-5 py-3">
+                  <div className="relative max-w-sm">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
+                    <input
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="Tìm mã nộp hoặc tên bài..."
+                      className="input h-9 pl-9 text-xs"
+                    />
+                  </div>
+                </div>
+                <Table>
+                  <thead>
+                    <tr>
+                      <th>Mã nộp</th>
+                      <th>Bài tập</th>
+                      <th>Ngôn ngữ</th>
+                      <th>Kết quả</th>
+                      <th className="text-right">Thời gian</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredHistory.map((s) => (
+                      <tr
+                        key={s.id}
+                        onClick={() => {
+                          setSelectedId(s.id);
+                          setActiveTab("tests");
+                        }}
+                        className={cn(
+                          "cursor-pointer transition-colors hover:bg-primary/5",
+                          s.id === selected.id && "bg-primary/8",
+                        )}
+                      >
+                        <td className="font-mono text-xs font-semibold text-primary">#SUB-{s.id}</td>
+                        <td className="text-xs font-medium text-fg">
+                          {s.problemId}. {s.problemTitle}
+                        </td>
+                        <td className="text-xs text-muted">{getLanguageLabel(s.language)}</td>
+                        <td>
+                          <VerdictBadge verdict={s.verdict} />
+                        </td>
+                        <td className="text-right font-mono text-xs text-muted">
+                          {s.timeMs != null ? `${s.timeMs} ms` : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              </div>
+            )}
           </Card>
-        ) : (
-          <Card className="p-8 text-center text-sm text-muted">
-            Chọn một lượt nộp ở bảng bên trái để xem chi tiết kết quả chấm.
+
+          {/* Bottom Deep Forest Next Challenge CTA Banner */}
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-[#103b30] px-6 py-5 text-white">
+            <div>
+              <div className="text-[11px] font-semibold tracking-wider text-[#95e2c6] uppercase">
+                SẴN SÀNG CHO THỬ THÁCH TIẾP THEO?
+              </div>
+              <div className="mt-1 text-base font-bold">
+                {nextProblem.id}. {nextProblem.title}
+              </div>
+            </div>
+            <Link
+              href={`/problems/${nextProblem.id}`}
+              className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#d6f3e8] px-4 text-sm font-semibold text-[#103b30] transition-colors hover:bg-[#c5ecdd]"
+            >
+              Luyện tiếp
+              <ArrowRight className="size-4" />
+            </Link>
+          </div>
+        </div>
+
+        {/* Right Column: Submission Info + Sandbox Execution Pipeline */}
+        <div className="space-y-5">
+          <Card className="p-5">
+            <h2 className="text-sm font-bold text-fg">Thông tin bài nộp</h2>
+            <dl className="mt-4 space-y-3 text-xs">
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">Mã bài nộp</dt>
+                <dd className="font-mono font-semibold text-fg">#SUB-{selected.id}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">Bài tập</dt>
+                <dd className="font-medium text-fg">
+                  {selected.problemId}. {selected.problemTitle}
+                </dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">Người nộp</dt>
+                <dd className="font-medium text-fg">{selected.userName}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">Ngôn ngữ</dt>
+                <dd className="font-medium text-fg">{getLanguageLabel(selected.language)}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">Thời điểm</dt>
+                <dd className="font-mono text-fg">{formatSubmissionTime(selected.submittedAt)}</dd>
+              </div>
+              <div className="flex justify-between gap-2">
+                <dt className="text-muted">Chế độ</dt>
+                <dd className="font-medium text-fg">
+                  {selected.contestId ? "Thi đấu (Contest)" : "Chấm toàn bộ test"}
+                </dd>
+              </div>
+            </dl>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab("source")}
+              className="mt-4 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-primary hover:underline"
+            >
+              Xem mã nguồn đã nộp
+              <ArrowUpRight className="size-3.5" />
+            </button>
           </Card>
-        )}
+
+          <Card className="p-5">
+            <h2 className="text-sm font-bold text-fg">Được chấm trong Sandbox</h2>
+            <p className="mt-1 text-xs text-muted">Mỗi lần nộp là một môi trường cách ly.</p>
+
+            <div className="mt-4 space-y-3.5">
+              {[
+                { step: "01 Tiếp nhận bài nộp", sub: "API → Redis BullMQ" },
+                { step: "02 Khởi tạo Sandbox", sub: "Worker → Docker Container" },
+                { step: "03 Thực thi & so sánh", sub: `${passedCount} / ${selected.totalTests} test case hoàn thành` },
+                { step: "04 Dọn dẹp môi trường", sub: "Container đã được hủy" },
+              ].map((item) => (
+                <div key={item.step} className="flex items-start gap-2.5 text-xs">
+                  <Check className="mt-0.5 size-3.5 shrink-0 stroke-[2.5] text-primary" />
+                  <div>
+                    <div className="font-semibold text-fg">{item.step}</div>
+                    <div className="text-[11px] text-muted">{item.sub}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 inline-flex items-center rounded-lg bg-[#e6f6f0] px-3 py-1.5 text-[11px] font-semibold text-[#0d8a6a]">
+              Không mạng · Không quyền root
+            </div>
+          </Card>
+        </div>
       </div>
     </div>
   );

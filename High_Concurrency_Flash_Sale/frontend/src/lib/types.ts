@@ -5,6 +5,20 @@ export type EventCategory =
   | "LIVE_SYMPHONY"
   | "ESPORTS_FINAL";
 
+export type DemoPersonaRole = "VIP_BUYER" | "UNVERIFIED_BUYER" | "GATE_STAFF" | "EVENT_ADMIN";
+
+export interface UserProfile {
+  id: string;
+  role: DemoPersonaRole;
+  fullName: string;
+  email: string;
+  phone: string;
+  phoneVerified: boolean;
+  ekycVerified: boolean;
+  trustScore: number;
+  memberTier: "DIAMOND HUNTER" | "NEW MEMBER" | "GATE OPERATOR" | "SRE ARCHITECT";
+}
+
 export interface TicketZone {
   id: string;
   name: string;
@@ -15,7 +29,6 @@ export interface TicketZone {
   redisStock: number;
   color: string;
   perks: string[];
-  /** SVG zone identifier on stadium map */
   mapRegion: "SVIP_PIT" | "VIP_LEFT" | "VIP_RIGHT" | "FANZONE" | "CAT1_ARC" | "CAT2_OUTER";
 }
 
@@ -49,7 +62,12 @@ export interface FlashDealItem {
   id: string;
   title: string;
   brand: string;
-  category: "Điện thoại & Tablet" | "Gaming & Console" | "Âm thanh Hi-Res" | "Sneaker Limited" | "Laptop & Gear";
+  category:
+    | "Điện thoại & Tablet"
+    | "Gaming & Console"
+    | "Âm thanh Hi-Res"
+    | "Sneaker Limited"
+    | "Laptop & Gear";
   slotId: FlashSlotId;
   image: string;
   originalPrice: number;
@@ -61,6 +79,23 @@ export interface FlashDealItem {
   soldOutRecordSec?: number;
   badgeText: string;
   specs: string[];
+  description?: string;
+  priceHistory30d?: number[];
+}
+
+export interface VoucherItem {
+  code: string;
+  title: string;
+  subtitle: string;
+  discountValue: number;
+  discountType: "FIXED" | "PERCENT";
+  maxDiscount: number;
+  minOrderValue: number;
+  appliesTo: "ALL" | "CONCERT_TICKET" | "FLASH_PRODUCT";
+  initialStock: number;
+  redisStock: number;
+  expiresInLabel: string;
+  gradient: string;
 }
 
 export type UserRole = "CUSTOMER" | "ORGANIZER_ADMIN" | "GATEKEEPER";
@@ -113,7 +148,6 @@ export interface OrderRecord {
   totalAmount: number;
   status: OrderStatus;
   createdAt: string;
-  /** Remaining seconds out of 600s (10 minutes) hold timeout */
   holdSecondsLeft: number;
   redisLatencyMs: number;
   queuePositionJoined?: number;
@@ -150,6 +184,46 @@ export interface OrphanTransaction {
   resolutionNote?: string;
 }
 
+export interface WebhookIpnLog {
+  id: string;
+  receivedAt: string;
+  gateway: "VNPay" | "MoMo" | "ZaloPay";
+  orderId: string;
+  idempotencyKey: string;
+  amount: number;
+  hmacVerified: boolean;
+  httpStatus: 200 | 409 | 422;
+  processingMs: number;
+  resultNote: string;
+  replayCount: number;
+  rawPayload: Record<string, string | number | boolean>;
+}
+
+export interface BlacklistedIpEntry {
+  ip: string;
+  asn: string;
+  rate: string;
+  clickMs: string;
+  reason: string;
+  blockedAt: string;
+}
+
+export interface GateScanLog {
+  id: string;
+  scannedAt: string;
+  ticketCode: string;
+  holderName: string;
+  eventTitle: string;
+  seatInfo: string;
+  gateName: string;
+  verdict:
+    | "VALID_ADMITTED"
+    | "EXPIRED_SCREENSHOT_QR"
+    | "ALREADY_CHECKED_IN"
+    | "INVALID_HMAC_FORGERY";
+  message: string;
+}
+
 export interface SystemTelemetry {
   currentRps: number;
   p99LatencyMs: number;
@@ -163,11 +237,8 @@ export interface SystemTelemetry {
   blockedBotRequests: number;
   waitingRoomCount: number;
   leakyBucketRate: number;
-  /** Section 5.7: Graceful Feature Degradation */
   featureDegradationActive: boolean;
-  /** Section 5.7: Database Circuit Breaker */
   circuitBreakerState: "CLOSED" | "HALF_OPEN" | "OPEN";
-  /** Simulated traffic mode */
   trafficMode: "NORMAL" | "PEAK_FLASH_OPEN" | "EXTREME_OVERLOAD";
 }
 

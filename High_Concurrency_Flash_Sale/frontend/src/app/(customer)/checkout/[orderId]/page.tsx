@@ -20,8 +20,13 @@ import {
 import { useFlash } from "@/context/flash-context";
 import { PaymentMethod } from "@/lib/types";
 import { cn, formatCountdownMMSS, formatVND } from "@/lib/utils";
+<<<<<<< HEAD
 import { quoteVoucher } from "@/features/vouchers/demo-vouchers";
 import { OrderSummary } from "@/features/checkout/order-summary";
+=======
+import { quoteCheckoutVoucher } from "@/lib/demo-vouchers";
+import { OrderSummary } from "./order-summary";
+>>>>>>> origin/main
 
 const PAYMENT_OPTIONS: {
   id: PaymentMethod;
@@ -69,6 +74,8 @@ export default function CheckoutOrderPage({
   const {
     orders,
     vouchers,
+    goldenVouchers,
+    claimedVouchers,
     user,
     simulationMode,
     completePayment,
@@ -94,10 +101,10 @@ export default function CheckoutOrderPage({
 
   const order = orders.find((o) => o.id === orderId && o.customerId === user?.id);
 
-  const handleApplyVoucher = () => {
+  const handleApplyVoucher = (input = voucherInput) => {
     if (!order) return;
-    const code = voucherInput.trim().toUpperCase();
-    const quote = quoteVoucher(vouchers.find((voucher) => voucher.code === code), orders, order.totalAmount, Date.now());
+    const code = input.trim().toUpperCase();
+    const quote = quoteCheckoutVoucher(code, vouchers, goldenVouchers, claimedVouchers, orders, order, Date.now());
     if ("error" in quote) {
       setAppliedVoucher(null);
       pushToast({ title: "Không áp dụng được voucher", description: quote.error, tone: "warning" });
@@ -358,7 +365,7 @@ export default function CheckoutOrderPage({
                   />
                   <button
                     type="button"
-                    onClick={handleApplyVoucher}
+                    onClick={() => handleApplyVoucher()}
                     className={cn(
                       "inline-flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold motion-safe:transition-colors motion-safe:duration-200",
                       appliedVoucher ? "border-success/30 bg-success/8 text-success" : "border-line bg-surface text-accent hover:bg-accent/8"
@@ -516,7 +523,22 @@ export default function CheckoutOrderPage({
           </div>
         </div>
 
-        <OrderSummary order={order} isPaid={isPaid} isExpired={isExpired} urgent={urgent} discount={isPaid ? 0 : appliedVoucher?.discount ?? 0} />
+        <div className="lg:col-span-5 space-y-4">
+          <OrderSummary order={order} isPaid={isPaid} isExpired={isExpired} urgent={urgent} discount={isPaid ? 0 : appliedVoucher?.discount ?? 0} />
+          {!isPaid && !isExpired && claimedVouchers.length > 0 && (
+            <div className="rounded-2xl border border-line bg-surface p-4">
+              <h2 className="mb-2 text-sm font-bold">Voucher giờ vàng đã nhận</h2>
+              {claimedVouchers.map((code) => (
+                <button key={code} type="button" className="mr-2 rounded-lg border border-line px-3 py-2 text-sm" onClick={() => {
+                  setVoucherInput(code);
+                  handleApplyVoucher(code);
+                }}>
+                  {code}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

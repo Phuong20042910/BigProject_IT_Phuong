@@ -15,8 +15,8 @@ const jetbrains = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "CodeJudge — Online Judge & Docker Sandbox",
-    template: "%s · CodeJudge",
+    default: "codespace — Online Judge & Docker Sandbox",
+    template: "%s · codespace",
   },
   description:
     "Nền tảng luyện lập trình & chấm code trực tuyến bằng Docker Sandbox cách ly an toàn.",

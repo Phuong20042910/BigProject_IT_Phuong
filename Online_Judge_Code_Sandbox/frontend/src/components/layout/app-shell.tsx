@@ -3,240 +3,377 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Bell, ChevronDown, LogOut, Menu, Moon, Sun, X } from "lucide-react";
+import {
+  Bell,
+  ChevronDown,
+  Code2,
+  LogOut,
+  Menu,
+  Moon,
+  ShieldCheck,
+  Sun,
+  X,
+} from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { APP_ENV } from "@/lib/config/env";
 import { navForRole, ROLE_HOME, ROLE_META } from "@/lib/nav";
 import type { ViewRole } from "@/lib/types";
 import { TENANTS } from "@/lib/mock/tenants";
 import { cn } from "@/lib/utils";
-import { Avatar } from "@/components/ui/misc";
 
-function Logo() {
+const ADMIN_PREFIXES = ["/setter", "/review", "/proctor", "/plagiarism", "/candidates", "/tenant", "/platform"];
+
+function isPathActive(pathname: string, href: string) {
+  if (pathname === href) return true;
+  if (href === "/contests") return pathname.startsWith("/contests") && !pathname.endsWith("/scoreboard");
+  if (href === "/problems") return pathname.startsWith("/problems");
+  if (href !== "/" && pathname.startsWith(href + "/")) return true;
+  return false;
+}
+
+function BrandLogo({ isAdminArea }: { isAdminArea: boolean }) {
   return (
-    <Link href="/problems" className="flex items-center gap-2.5">
-      <div className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent font-mono text-sm font-bold text-white shadow-lg shadow-primary/30">
-        {"{}"}
-      </div>
-      <div className="leading-tight">
-        <div className="text-sm font-semibold">CodeJudge</div>
-        <div className="text-[11px] text-muted">Online Judge · Sandbox</div>
-      </div>
+    <Link href="/problems" className="flex shrink-0 items-center gap-2">
+      <Code2 className="size-6 stroke-[2.2] text-primary" />
+      <span className="text-[19px] font-bold tracking-tight text-fg">codespace</span>
+      {isAdminArea && (
+        <span className="rounded-md bg-surface px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-muted uppercase">
+          ADMIN
+        </span>
+      )}
     </Link>
   );
 }
 
-function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePathname();
-  const { role } = useApp();
-  const items = navForRole(role);
-  const groups = items.reduce<Record<string, typeof items>>((acc, it) => {
-    (acc[it.group] ||= []).push(it);
-    return acc;
-  }, {});
-
-  return (
-    <nav className="flex flex-col gap-5">
-      {Object.entries(groups).map(([group, list]) => (
-        <div key={group}>
-          <div className="mb-1.5 px-3 text-[11px] font-medium tracking-wider text-subtle uppercase">{group}</div>
-          <div className="flex flex-col gap-0.5">
-            {list.map((it) => {
-              const active =
-                pathname === it.href ||
-                (it.href !== "/contests" && pathname.startsWith(it.href + "/")) ||
-                (it.href === "/contests" && pathname.startsWith("/contests") && !pathname.endsWith("/scoreboard")) ||
-                (it.href === "/problems" && pathname.startsWith("/problems"));
-              const Icon = it.icon;
-              return (
-                <Link
-                  key={it.href}
-                  href={it.href}
-                  onClick={onNavigate}
-                  className={cn(
-                    "group flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
-                    active ? "bg-primary/12 font-medium text-fg" : "text-muted hover:bg-elevated hover:text-fg",
-                  )}
-                >
-                  <Icon className={cn("size-4", active ? "text-primary" : "text-subtle group-hover:text-muted")} />
-                  {it.title}
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
-}
-
-function RoleSwitcher() {
-  const { role, setRole } = useApp();
-  const router = useRouter();
-  return (
-    <label className="relative flex items-center">
-      <span className="sr-only">Đóng vai</span>
-      <select
-        value={role}
-        onChange={(e) => {
-          const r = e.target.value as ViewRole;
-          setRole(r);
-          router.push(ROLE_HOME[r]);
-        }}
-        className="h-9 cursor-pointer appearance-none rounded-lg border border-primary/30 bg-primary/10 pr-8 pl-3 text-xs font-medium text-fg outline-none hover:border-primary/60"
-      >
-        {(Object.keys(ROLE_META) as ViewRole[]).map((r) => (
-          <option key={r} value={r} className="bg-card">
-            🎭 {ROLE_META[r].name}
-          </option>
-        ))}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2.5 size-3.5 text-muted" />
-    </label>
-  );
-}
-
-function TenantSwitcher() {
-  const { tenant, setTenantSlug } = useApp();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative hidden md:block">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="flex h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-xs hover:border-line-strong"
-      >
-        <span className="size-2.5 rounded-sm" style={{ background: tenant.brandColor }} />
-        <span className="font-mono text-muted">{tenant.slug}.codejudge.vn</span>
-        <ChevronDown className="size-3.5 text-subtle" />
-      </button>
-      {open && (
-        <div className="absolute top-11 left-0 z-50 w-72 animate-fade-in rounded-xl border border-line-strong bg-elevated p-1.5 shadow-2xl shadow-black/50">
-          <div className="px-2.5 py-1.5 text-[11px] text-subtle uppercase">Mô phỏng truy cập subdomain (Tenant)</div>
-          {TENANTS.map((t) => (
-            <button
-              key={t.slug}
-              onClick={() => {
-                setTenantSlug(t.slug);
-                setOpen(false);
-              }}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-card",
-                t.slug === tenant.slug && "bg-card",
-              )}
-            >
-              <div
-                className="flex size-8 items-center justify-center rounded-md text-[10px] font-bold text-white"
-                style={{ background: t.brandColor }}
-              >
-                {t.shortName}
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-sm">{t.name}</div>
-                <div className="font-mono text-[11px] text-muted">{t.slug}.codejudge.vn</div>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function AppShell({ children }: { children: React.ReactNode }) {
-  const { role, userName, tenant, theme, toggleTheme } = useApp();
+  const pathname = usePathname();
+  const router = useRouter();
+  const { role, setRole, userName, tenant, setTenantSlug, theme, toggleTheme } = useApp();
+
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false);
+  const [tenantOpen, setTenantOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  const allItems = navForRole(role);
+  const isAdminArea = ADMIN_PREFIXES.some((p) => pathname.startsWith(p));
+  const isIdePage = /^\/problems\/[^/]+$/.test(pathname);
+
+  const primaryItems = allItems.filter((it) => it.group === "Học tập & Thi đấu");
+  const staffItems = allItems.filter((it) => it.group !== "Học tập & Thi đấu");
+  const topNavItems = primaryItems.length > 0 ? primaryItems : staffItems.slice(0, 5);
+  const overflowStaffItems = primaryItems.length > 0 ? staffItems : staffItems.slice(5);
+
+  const closeAllMenus = () => {
+    setAdminMenuOpen(false);
+    setTenantOpen(false);
+    setUserMenuOpen(false);
+  };
 
   return (
-    <div className="flex min-h-screen">
-      {/* Sidebar desktop */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-surface lg:flex">
-        <div className="flex h-16 items-center border-b border-line px-5">
-          <Logo />
-        </div>
-        <div className="flex-1 overflow-y-auto px-3 py-5">
-          <SidebarNav />
-        </div>
-        <div className="border-t border-line p-3">
-          <div className="rounded-lg border border-line bg-card p-3">
-            <div className="flex items-center gap-2">
-              <div
-                className="flex size-7 items-center justify-center rounded-md text-[9px] font-bold text-white"
-                style={{ background: tenant.brandColor }}
+    <div className="flex min-h-screen flex-col bg-bg text-fg">
+      {/* Top Navigation Bar — codespace Figma style */}
+      <header className="sticky top-0 z-40 h-16 border-b border-line bg-card/95 backdrop-blur-md">
+        <div
+          className={cn(
+            "mx-auto flex h-full items-center justify-between gap-4 px-4 md:px-6",
+            isIdePage ? "max-w-[1600px]" : "max-w-[1320px]",
+          )}
+        >
+          {/* Left: Brand + Horizontal Nav Links */}
+          <div className="flex h-full items-center gap-7">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="text-muted hover:text-fg lg:hidden"
+              aria-label="Mở menu"
+            >
+              <Menu className="size-5" />
+            </button>
+
+            <BrandLogo isAdminArea={isAdminArea} />
+
+            <nav className="hidden h-full items-center gap-1 lg:flex">
+              {topNavItems.map((it) => {
+                const active = isPathActive(pathname, it.href);
+                return (
+                  <Link
+                    key={it.href}
+                    href={it.href}
+                    onClick={closeAllMenus}
+                    className={cn(
+                      "relative flex h-full items-center px-3.5 text-sm transition-colors",
+                      active ? "font-semibold text-primary" : "font-medium text-muted hover:text-fg",
+                    )}
+                  >
+                    {it.title === "Lịch sử nộp bài" ? "Bài nộp" : it.title}
+                    {active && (
+                      <span className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-t-full bg-primary" />
+                    )}
+                  </Link>
+                );
+              })}
+
+              {overflowStaffItems.length > 0 && (
+                <div className="relative flex h-full items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAdminMenuOpen((o) => !o);
+                      setTenantOpen(false);
+                      setUserMenuOpen(false);
+                    }}
+                    className={cn(
+                      "relative flex h-full cursor-pointer items-center gap-1 px-3.5 text-sm transition-colors",
+                      isAdminArea ? "font-semibold text-primary" : "font-medium text-muted hover:text-fg",
+                    )}
+                  >
+                    Quản trị &amp; Sandbox
+                    <ChevronDown className="size-3.5 opacity-70" />
+                    {isAdminArea && (
+                      <span className="absolute inset-x-3 bottom-0 h-[2.5px] rounded-t-full bg-primary" />
+                    )}
+                  </button>
+
+                  {adminMenuOpen && (
+                    <div className="absolute top-[60px] left-0 z-50 w-60 animate-fade-in rounded-2xl border border-line bg-card p-1.5 shadow-xl shadow-black/8">
+                      {overflowStaffItems.map((it) => {
+                        const Icon = it.icon;
+                        const active = isPathActive(pathname, it.href);
+                        return (
+                          <Link
+                            key={it.href}
+                            href={it.href}
+                            onClick={closeAllMenus}
+                            className={cn(
+                              "flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors",
+                              active
+                                ? "bg-primary/10 font-semibold text-primary"
+                                : "text-muted hover:bg-surface hover:text-fg",
+                            )}
+                          >
+                            <Icon className="size-4 shrink-0" />
+                            <span>{it.title}</span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </nav>
+          </div>
+
+          {/* Right: Tenant/Plan Pill, Theme, Bell, User/Role Menu */}
+          <div className="flex items-center gap-2">
+            {/* Tenant / Plan Pill */}
+            <div className="relative hidden sm:block">
+              <button
+                type="button"
+                onClick={() => {
+                  if (!APP_ENV.IS_DEMO_MODE) return;
+                  setTenantOpen((o) => !o);
+                  setAdminMenuOpen(false);
+                  setUserMenuOpen(false);
+                }}
+                className={cn(
+                  "flex h-8 items-center gap-1.5 rounded-lg bg-surface px-3 text-xs font-medium text-muted transition-colors",
+                  APP_ENV.IS_DEMO_MODE && "cursor-pointer hover:bg-elevated hover:text-fg",
+                )}
               >
-                {tenant.shortName}
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-xs font-medium">{tenant.name}</div>
-                <div className="text-[11px] text-muted">Gói {tenant.plan}</div>
-              </div>
+                <span className="size-2 rounded-full bg-primary" />
+                <span>
+                  Gói {tenant.plan} · {tenant.shortName}
+                </span>
+              </button>
+
+              {tenantOpen && (
+                <div className="absolute top-10 right-0 z-50 w-72 animate-fade-in rounded-2xl border border-line bg-card p-1.5 shadow-xl shadow-black/8">
+                  <div className="px-3 py-1.5 text-[11px] font-semibold tracking-wider text-subtle uppercase">
+                    Chuyển tổ chức (Tenant)
+                  </div>
+                  {TENANTS.map((t) => (
+                    <button
+                      key={t.slug}
+                      type="button"
+                      onClick={() => {
+                        setTenantSlug(t.slug);
+                        setTenantOpen(false);
+                      }}
+                      className={cn(
+                        "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-surface",
+                        t.slug === tenant.slug && "bg-primary/8",
+                      )}
+                    >
+                      <div
+                        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold text-white"
+                        style={{ background: t.brandColor }}
+                      >
+                        {t.shortName}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-semibold text-fg">{t.name}</div>
+                        <div className="font-mono text-[11px] text-muted">{t.slug}.codespace.vn</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="mt-2 text-[11px] leading-relaxed text-subtle">
-              Đang đóng vai: <span className="text-muted">{ROLE_META[role].name}</span>
+
+            {/* Theme toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="flex size-9 cursor-pointer items-center justify-center rounded-xl text-muted transition-colors hover:bg-surface hover:text-fg"
+              title={theme === "dark" ? "Chuyển sang giao diện Sáng" : "Chuyển sang giao diện Tối"}
+              aria-label="Chuyển đổi giao diện sáng/tối"
+            >
+              {theme === "dark" ? <Sun className="size-4 text-warning" /> : <Moon className="size-4" />}
+            </button>
+
+            {/* Notifications */}
+            <button
+              type="button"
+              className="relative hidden size-9 cursor-pointer items-center justify-center rounded-xl text-muted transition-colors hover:bg-surface hover:text-fg sm:flex"
+              aria-label="Thông báo"
+            >
+              <Bell className="size-4" />
+              <span className="absolute top-2 right-2.5 size-1.5 rounded-full bg-primary" />
+            </button>
+
+            {/* User + Demo Role Switcher Dropdown */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setUserMenuOpen((o) => !o);
+                  setAdminMenuOpen(false);
+                  setTenantOpen(false);
+                }}
+                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-fg transition-colors hover:bg-surface"
+              >
+                <span className="max-w-[130px] truncate">{userName}</span>
+                <ChevronDown className="size-3.5 text-muted" />
+              </button>
+
+              {userMenuOpen && (
+                <div className="absolute top-11 right-0 z-50 w-64 animate-fade-in rounded-2xl border border-line bg-card p-2 shadow-xl shadow-black/10">
+                  <div className="border-b border-line px-2.5 pb-2">
+                    <div className="text-xs font-semibold text-fg">{userName}</div>
+                    <div className="text-[11px] text-muted">
+                      Vai trò hiện tại: <span className="font-medium text-primary">{ROLE_META[role].short}</span>
+                    </div>
+                  </div>
+
+                  {APP_ENV.IS_DEMO_MODE && (
+                    <div className="py-1.5">
+                      <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-subtle uppercase">
+                        Chuyển vai trò (Demo RBAC)
+                      </div>
+                      {(Object.keys(ROLE_META) as ViewRole[]).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => {
+                            setRole(r);
+                            setUserMenuOpen(false);
+                            router.push(ROLE_HOME[r]);
+                          }}
+                          className={cn(
+                            "flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors",
+                            role === r
+                              ? "bg-primary/10 font-semibold text-primary"
+                              : "text-muted hover:bg-surface hover:text-fg",
+                          )}
+                        >
+                          <span>{ROLE_META[r].name}</span>
+                          {role === r && <span className="size-1.5 rounded-full bg-primary" />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="border-t border-line pt-1.5">
+                    <Link
+                      href="/login"
+                      onClick={closeAllMenus}
+                      className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger/8"
+                    >
+                      <LogOut className="size-3.5" />
+                      Đăng xuất / Đổi tài khoản
+                    </Link>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
-      </aside>
+      </header>
 
-      {/* Sidebar mobile */}
+      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-72 animate-fade-in flex-col border-r border-line bg-surface">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute inset-y-0 left-0 flex w-72 animate-fade-in flex-col border-r border-line bg-card">
             <div className="flex h-16 items-center justify-between border-b border-line px-5">
-              <Logo />
-              <button onClick={() => setMobileOpen(false)} className="text-muted">
+              <BrandLogo isAdminArea={isAdminArea} />
+              <button type="button" onClick={() => setMobileOpen(false)} className="text-muted">
                 <X className="size-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto px-3 py-5">
-              <SidebarNav onNavigate={() => setMobileOpen(false)} />
+            <div className="flex-1 overflow-y-auto p-3">
+              <div className="space-y-1">
+                {allItems.map((it) => {
+                  const Icon = it.icon;
+                  const active = isPathActive(pathname, it.href);
+                  return (
+                    <Link
+                      key={it.href}
+                      href={it.href}
+                      onClick={() => setMobileOpen(false)}
+                      className={cn(
+                        "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm transition-colors",
+                        active
+                          ? "bg-primary/10 font-semibold text-primary"
+                          : "text-muted hover:bg-surface hover:text-fg",
+                      )}
+                    >
+                      <Icon className="size-4" />
+                      {it.title}
+                    </Link>
+                  );
+                })}
+              </div>
             </div>
           </aside>
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-40 flex h-16 items-center gap-3 border-b border-line bg-bg/80 px-4 backdrop-blur-md md:px-6">
-          <button onClick={() => setMobileOpen(true)} className="text-muted lg:hidden" aria-label="Mở menu">
-            <Menu className="size-5" />
-          </button>
-          {APP_ENV.IS_DEMO_MODE ? (
-            <TenantSwitcher />
-          ) : (
-            <div className="hidden items-center gap-2 text-xs text-muted md:flex">
-              <span className="size-2 rounded-sm" style={{ background: tenant.brandColor }} />
-              <span className="font-mono">{tenant.slug}.codejudge.vn</span>
+      {/* Main Content Container */}
+      <main
+        className={cn(
+          "mx-auto w-full min-w-0 flex-1",
+          isIdePage
+            ? "max-w-[1600px] px-4 py-4 md:px-6"
+            : "max-w-[1320px] px-4 py-6 md:px-6 md:py-8",
+        )}
+      >
+        {children}
+      </main>
+
+      {/* Subtle Sandbox Security Footer (matches Figma) */}
+      {!isIdePage && (
+        <footer className="border-t border-line/70 bg-bg">
+          <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-2 px-4 py-4 text-xs text-subtle md:px-6">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="size-4 text-primary" />
+              <span>Code của bạn được thực thi trong Docker Sandbox cách ly, không truy cập mạng.</span>
             </div>
-          )}
-          <div className="ml-auto flex items-center gap-2">
-            {APP_ENV.IS_DEMO_MODE && <RoleSwitcher />}
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface text-muted transition-colors hover:border-line-strong hover:text-fg"
-              title={theme === "dark" ? "Chuyển sang Light Portal" : "Chuyển sang Dark IDE"}
-              aria-label="Chuyển đổi giao diện sáng/tối"
-            >
-              {theme === "dark" ? <Sun className="size-4 text-warning" /> : <Moon className="size-4 text-primary" />}
-            </button>
-            <button className="relative hidden size-9 items-center justify-center rounded-lg text-muted hover:bg-elevated hover:text-fg sm:flex">
-              <Bell className="size-4" />
-              <span className="absolute top-2 right-2 size-1.5 rounded-full bg-danger" />
-            </button>
-            <div className="hidden items-center gap-2.5 border-l border-line pl-3 sm:flex">
-              <Avatar name={userName} />
-              <div className="hidden leading-tight xl:block">
-                <div className="text-xs font-medium">{userName}</div>
-                <div className="text-[11px] text-muted">{ROLE_META[role].short}</div>
-              </div>
-              <Link href="/login" className="ml-1 text-subtle hover:text-fg" title="Đăng xuất">
-                <LogOut className="size-4" />
-              </Link>
-            </div>
+            <span>codespace · {tenant.slug}.codespace.vn</span>
           </div>
-        </header>
-        <main className="min-w-0 flex-1 p-4 md:p-6 xl:p-8">{children}</main>
-      </div>
+        </footer>
+      )}
     </div>
   );
 }

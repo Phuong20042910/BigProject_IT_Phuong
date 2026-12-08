@@ -5,6 +5,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  AlertCircle,
+  BadgeCheck,
   Flame,
   Gauge,
   LogIn,
@@ -78,12 +80,18 @@ export function Navbar() {
     { href: "/", label: "Trang chủ", icon: Sparkles },
     { href: "/events", label: "Sự kiện", icon: Ticket, hot: true },
     { href: "/flash-sale", label: "Ưu đãi", icon: Flame, badge: "-70%" },
+    { href: "/vouchers", label: "Voucher", icon: BadgeCheck },
     { href: "/waiting-room", label: "Phòng chờ", icon: Users },
     {
       href: "/my-tickets",
       label: "Ví vé",
       icon: Timer,
       count: customerOrders.length,
+    },
+    {
+      href: "/gate-scanner",
+      label: "Soát Vé QR",
+      icon: QrCode,
     },
   ];
 
@@ -118,7 +126,10 @@ export function Navbar() {
           <div className="relative min-w-0 flex-1 overflow-hidden">
             <div className="animate-marquee flex items-center gap-8 whitespace-nowrap">
               {[...liveFeed, ...liveFeed].map((item, idx) => (
-                <span key={`${item.id}-${idx}`} className="inline-flex items-center gap-1.5 text-white/95">
+                <span
+                  key={`${item.id}-${idx}`}
+                  className="inline-flex items-center gap-1.5 text-white/95"
+                >
                   <span>
                     {item.type === "TICKET"
                       ? "🎫"
@@ -220,7 +231,7 @@ export function Navbar() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "relative flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all",
+                    "relative flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-all",
                     active
                       ? "bg-accent/10 text-accent ring-1 ring-accent/25"
                       : "text-muted hover:bg-elevated/70 hover:text-fg"
@@ -250,6 +261,12 @@ export function Navbar() {
 
           {/* Right Controls: Theme Mode + Account + Role Portal */}
           <div className="flex items-center gap-2">
+            {simulationMode && (
+              <Link href="/demo-personas" className="rounded-lg border border-line px-2 py-2 text-xs font-bold">
+                eKYC demo
+              </Link>
+            )}
+
             <button
               onClick={toggleThemeMode}
               title="Đổi giao diện sáng / tối"
