@@ -4,9 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  AlertCircle,
+  BadgeCheck,
   Flame,
   Gauge,
+  Gift,
   MoonStar,
+  ScanLine,
   ShieldCheck,
   Sparkles,
   Sun,
@@ -20,22 +24,40 @@ import { cn, formatCountdownMMSS, formatNumber } from "@/lib/utils";
 
 export function Navbar() {
   const pathname = usePathname();
-  const { themeMode, toggleThemeMode, telemetry, liveFeed, orders } = useFlash();
+  const {
+    themeMode,
+    toggleThemeMode,
+    currentUser,
+    telemetry,
+    liveFeed,
+    orders,
+    claimedVouchers,
+  } = useFlash();
 
   const pendingHold = orders.find((o) => o.status === "PENDING_PAYMENT");
-  const paidTicketsCount = orders.filter((o) => o.status === "PAID").length;
   const isAdminRoute = pathname.startsWith("/admin");
 
   const navItems = [
     { href: "/", label: "Khám Phá", icon: Sparkles },
-    { href: "/events", label: "Săn Vé Concert", icon: Ticket, hot: true },
-    { href: "/flash-sale", label: "Siêu Sale Giờ Vàng", icon: Flame, badge: "-70%" },
-    { href: "/waiting-room", label: "Phòng Chờ Ảo", icon: Users },
+    { href: "/events", label: "Concert", icon: Ticket, hot: true },
+    { href: "/flash-sale", label: "Flash Sale", icon: Flame, badge: "-70%" },
+    {
+      href: "/vouchers",
+      label: "Săn Voucher",
+      icon: Gift,
+      count: claimedVouchers.length,
+    },
+    { href: "/waiting-room", label: "Phòng Chờ", icon: Users },
     {
       href: "/my-tickets",
-      label: "Ví Vé & Đơn Hàng",
+      label: "Ví Vé",
       icon: Timer,
       count: orders.length,
+    },
+    {
+      href: "/gate-scanner",
+      label: "Soát Vé QR",
+      icon: ScanLine,
     },
   ];
 
@@ -61,7 +83,10 @@ export function Navbar() {
           <div className="relative flex-1 overflow-hidden">
             <div className="animate-marquee flex items-center gap-8 whitespace-nowrap">
               {[...liveFeed, ...liveFeed].map((item, idx) => (
-                <span key={`${item.id}-${idx}`} className="inline-flex items-center gap-1.5 text-white/95">
+                <span
+                  key={`${item.id}-${idx}`}
+                  className="inline-flex items-center gap-1.5 text-white/95"
+                >
                   <span>
                     {item.type === "TICKET"
                       ? "🎫"
@@ -127,9 +152,9 @@ export function Navbar() {
 
       {/* Main Glassmorphic Navigation Bar */}
       <div className="border-b border-line bg-surface/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-4 py-3">
           {/* Brand Logo */}
-          <Link href="/" className="group flex items-center gap-2.5">
+          <Link href="/" className="group flex shrink-0 items-center gap-2.5">
             <div className="relative flex size-10 items-center justify-center rounded-xl bg-gradient-to-br from-[#ff2e55] via-[#ff7a00] to-[#8b5cf6] text-white shadow-lg shadow-rose-500/30 transition-transform duration-300 group-hover:scale-105 group-hover:rotate-3">
               <Zap className="size-5 fill-white" />
               <span className="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-amber-400 text-[9px] font-black text-slate-950">
@@ -141,18 +166,18 @@ export function Navbar() {
                 <span className="bg-gradient-to-r from-[#ff3b5c] via-[#ff8a00] to-[#a855f7] bg-clip-text font-display text-xl font-black tracking-tight text-transparent">
                   FlashStage
                 </span>
-                <span className="rounded-md bg-gradient-to-r from-rose-500/20 to-violet-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-400 ring-1 ring-rose-500/30">
+                <span className="hidden rounded-md bg-gradient-to-r from-rose-500/20 to-violet-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-400 ring-1 ring-rose-500/30 sm:inline">
                   15K RPS
                 </span>
               </div>
-              <p className="hidden text-[11px] text-muted sm:block">
+              <p className="hidden text-[11px] text-muted xl:block">
                 Săn Vé Concert & Siêu Flash Sale
               </p>
             </div>
           </Link>
 
           {/* Storefront Navigation Links */}
-          <nav className="hidden items-center gap-1 lg:flex">
+          <nav className="hidden items-center gap-0.5 xl:flex">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active =
@@ -164,7 +189,7 @@ export function Navbar() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "relative flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all",
+                    "relative flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-all",
                     active
                       ? "bg-gradient-to-r from-[#ff3b5c]/20 via-[#ff7a00]/15 to-[#8b5cf6]/20 text-fg ring-1 ring-[#ff3b5c]/40 shadow-sm"
                       : "text-muted hover:bg-elevated/70 hover:text-fg"
@@ -172,19 +197,19 @@ export function Navbar() {
                 >
                   <Icon
                     className={cn(
-                      "size-4",
+                      "size-3.5",
                       active ? "text-[#ff3b5c]" : item.hot ? "text-amber-400" : ""
                     )}
                   />
                   <span>{item.label}</span>
                   {item.badge && (
-                    <span className="rounded-full bg-gradient-to-r from-[#ff2e55] to-[#ff7a00] px-1.5 py-0.2 text-[10px] font-black text-white">
+                    <span className="rounded-full bg-gradient-to-r from-[#ff2e55] to-[#ff7a00] px-1.5 py-0.2 text-[9px] font-black text-white">
                       {item.badge}
                     </span>
                   )}
                   {item.count !== undefined && item.count > 0 && (
-                    <span className="rounded-full bg-violet-500/25 px-1.5 py-0.2 font-mono text-[11px] font-bold text-violet-300 ring-1 ring-violet-400/30">
-                      {paidTicketsCount > 0 ? `${item.count}` : item.count}
+                    <span className="rounded-full bg-violet-500/25 px-1.5 py-0.2 font-mono text-[10px] font-bold text-violet-300 ring-1 ring-violet-400/30">
+                      {item.count}
                     </span>
                   )}
                 </Link>
@@ -192,30 +217,44 @@ export function Navbar() {
             })}
           </nav>
 
-          {/* Right Controls: Theme Mode + Admin SRE Command Center Switcher */}
+          {/* Right Controls: User eKYC Pill + Theme + Admin Switcher */}
           <div className="flex items-center gap-2">
+            <Link
+              href="/login"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-xs font-bold transition",
+                currentUser.phoneVerified
+                  ? "border-emerald-400/35 bg-emerald-500/10 text-fg hover:border-emerald-400"
+                  : "border-amber-400/45 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25"
+              )}
+              title="Đổi vai trò hoặc xác thực SĐT eKYC"
+            >
+              {currentUser.phoneVerified ? (
+                <BadgeCheck className="size-4 text-emerald-400" />
+              ) : (
+                <AlertCircle className="size-4 text-amber-400" />
+              )}
+              <span className="hidden max-w-[115px] truncate md:inline">
+                {currentUser.fullName.split("—")[0]}
+              </span>
+            </Link>
+
             <button
               onClick={toggleThemeMode}
               title="Đổi giao diện Festival Neon / Daylight Mall"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-elevated/60 px-3 py-2 text-xs font-semibold text-fg transition hover:border-line-strong"
+              className="inline-flex items-center gap-1 rounded-xl border border-line bg-elevated/60 p-2 text-xs font-semibold text-fg transition hover:border-line-strong"
             >
               {themeMode === "festival" ? (
-                <>
-                  <Sun className="size-4 text-amber-400" />
-                  <span className="hidden md:inline">Daylight</span>
-                </>
+                <Sun className="size-4 text-amber-400" />
               ) : (
-                <>
-                  <MoonStar className="size-4 text-violet-600" />
-                  <span className="hidden md:inline">Festival</span>
-                </>
+                <MoonStar className="size-4 text-violet-600" />
               )}
             </button>
 
             <Link
               href={isAdminRoute ? "/" : "/admin"}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition shadow-md",
+                "inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition shadow-md",
                 isAdminRoute
                   ? "bg-gradient-to-r from-[#ff3b5c] to-[#ff7a00] text-white shadow-rose-500/25"
                   : "bg-gradient-to-r from-cyan-500/20 via-violet-500/20 to-fuchsia-500/20 text-fg ring-1 ring-cyan-400/40 hover:ring-cyan-400"
@@ -224,12 +263,12 @@ export function Navbar() {
               {isAdminRoute ? (
                 <>
                   <Ticket className="size-4" />
-                  <span>Về Trang Khách Săn Vé</span>
+                  <span className="hidden sm:inline">Storefront</span>
                 </>
               ) : (
                 <>
                   <Gauge className="size-4 text-cyan-400" />
-                  <span>War Room & Benchmark k6</span>
+                  <span className="hidden sm:inline">Admin & k6</span>
                   <Activity className="size-3.5 text-emerald-400" />
                 </>
               )}
@@ -237,8 +276,8 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Mobile Quick Nav Row */}
-        <div className="flex items-center gap-1 overflow-x-auto border-t border-line/60 px-3 py-2 lg:hidden">
+        {/* Mobile / Tablet Quick Nav Row */}
+        <div className="flex items-center gap-1 overflow-x-auto border-t border-line/60 px-3 py-2 xl:hidden">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active =

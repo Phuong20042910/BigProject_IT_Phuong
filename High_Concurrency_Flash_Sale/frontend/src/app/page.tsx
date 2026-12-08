@@ -330,9 +330,12 @@ export default function HomePage() {
                       <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-400">
                         {deal.brand} · Tối đa {deal.maxQuotaPerUser} suất/user
                       </div>
-                      <h3 className="mt-1 line-clamp-2 font-display text-base font-bold text-fg group-hover:text-[#ff6b2c]">
+                      <Link
+                        href={`/flash-sale/${deal.id}`}
+                        className="mt-1 line-clamp-2 block font-display text-base font-bold text-fg group-hover:text-[#ff6b2c]"
+                      >
                         {deal.title}
-                      </h3>
+                      </Link>
 
                       <div className="mt-2.5 flex items-baseline gap-2">
                         <span className="font-display text-2xl font-black text-[#ff3b5c]">

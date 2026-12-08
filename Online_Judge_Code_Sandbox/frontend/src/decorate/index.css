@@ -5,8 +5,8 @@
 
 @import "tailwindcss";
 
-@import "./tokens/theme-dark.css";
 @import "./tokens/theme-light.css";
+@import "./tokens/theme-dark.css";
 @import "./tokens/tailwind-theme.css";
 @import "./base/animations.css";
 @import "./base/reset.css";

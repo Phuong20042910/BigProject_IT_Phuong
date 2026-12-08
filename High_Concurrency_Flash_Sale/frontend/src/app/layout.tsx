@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans, Space_Grotesk, JetBrains_Mono } from "next/font/goog
 import { FlashProvider } from "@/context/flash-context";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer, LiveChaosControlBar, ToastStack } from "@/components/layout/toast-and-dock";
+import { ConfettiCelebration } from "@/components/layout/confetti-celebration";
 import { HuntFlowModal } from "@/components/hunting/hunt-flow-modal";
 import "./globals.css";
 
@@ -46,6 +47,7 @@ export default function RootLayout({
           <main className="flex-1">{children}</main>
           <Footer />
           <HuntFlowModal />
+          <ConfettiCelebration />
           <ToastStack />
           <LiveChaosControlBar />
         </FlashProvider>
