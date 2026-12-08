@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Building2,
   Gauge,
@@ -21,6 +22,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Avatar, Callout, PageHeader, Progress, Table } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
 import { useApp } from "@/context/app-context";
+import { ROLE_HOME } from "@/lib/nav";
 import { TENANT_QUOTA, TENANTS, USERS } from "@/lib/mock/tenants";
 import type { Role, Tenant, User } from "@/lib/types";
 import { cn, formatNumber } from "@/lib/utils";
@@ -68,7 +70,8 @@ function ToggleSwitch({
 }
 
 export default function TenantAdminPage() {
-  const { tenant, setTenantSlug } = useApp();
+  const { tenant, memberships, switchTenant } = useApp();
+  const router = useRouter();
   const { toast } = useToast();
 
   // Lưu cấu hình tính năng, màu thương hiệu & SSO riêng cho từng tenant demo
@@ -208,24 +211,24 @@ export default function TenantAdminPage() {
               </div>
             </div>
 
-            {/* Chuyển nhanh giữa các Tenant demo */}
+            {/* Chuyển giữa các tổ chức mà tài khoản đang tham gia */}
             <div>
               <div className="mb-1.5 text-xs font-medium text-muted">
-                Chuyển nhanh Tenant mô phỏng:
+                Tổ chức được cấp quyền:
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                {TENANTS.map((t) => {
-                  const active = t.slug === tenant.slug;
+                {memberships.map((membership) => {
+                  const active = membership.tenantSlug === tenant.slug;
                   return (
                     <button
-                      key={t.slug}
+                      key={membership.tenantId}
                       type="button"
                       onClick={() => {
-                        setTenantSlug(t.slug);
-                        toast({
-                          tone: "info",
-                          title: `Đã chuyển sang ${t.name}`,
-                          description: `Subdomain hiện tại: ${t.slug}.codejudge.vn`,
+                        void switchTenant(membership.tenantSlug).then((nextRole) => {
+                          toast({ tone: "info", title: `Đã chuyển sang ${membership.tenantName}` });
+                          router.replace(ROLE_HOME[nextRole]);
+                        }).catch((error: unknown) => {
+                          toast({ tone: "danger", title: "Không chuyển được tổ chức", description: error instanceof Error ? error.message : "Thử lại sau." });
                         });
                       }}
                       className={cn(
@@ -237,9 +240,9 @@ export default function TenantAdminPage() {
                     >
                       <span
                         className="size-2 rounded-full"
-                        style={{ background: t.brandColor }}
+                        style={{ background: membership.brandColor || tenant.brandColor }}
                       />
-                      {t.shortName}
+                      {membership.tenantShortName || membership.tenantName}
                     </button>
                   );
                 })}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Bell,
   ChevronDown,
@@ -15,10 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
-import { APP_ENV } from "@/lib/config/env";
 import { navForRole, ROLE_HOME, ROLE_META } from "@/lib/nav";
-import type { ViewRole } from "@/lib/types";
-import { TENANTS } from "@/lib/mock/tenants";
 import { cn } from "@/lib/utils";
 
 const ADMIN_PREFIXES = ["/setter", "/review", "/proctor", "/plagiarism", "/candidates", "/tenant", "/platform"];
@@ -48,12 +45,20 @@ function BrandLogo({ isAdminArea }: { isAdminArea: boolean }) {
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { role, setRole, userName, tenant, setTenantSlug, theme, toggleTheme } = useApp();
+  const {
+    role, roles, setRole, userName, user, tenant, memberships,
+    switchTenant, logout, isLoading, isAuthenticated, theme, toggleTheme,
+  } = useApp();
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
   const [tenantOpen, setTenantOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [authActionError, setAuthActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) router.replace("/login");
+  }, [isAuthenticated, isLoading, router]);
 
   const allItems = navForRole(role);
   const isAdminArea = ADMIN_PREFIXES.some((p) => pathname.startsWith(p));
@@ -69,6 +74,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setTenantOpen(false);
     setUserMenuOpen(false);
   };
+
+  if (isLoading || !isAuthenticated) {
+    return <div className="flex min-h-screen items-center justify-center text-sm text-muted">Đang kiểm tra phiên đăng nhập…</div>;
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-bg text-fg">
@@ -171,14 +180,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => {
-                  if (!APP_ENV.IS_DEMO_MODE) return;
+                  if (memberships.length < 2) return;
                   setTenantOpen((o) => !o);
                   setAdminMenuOpen(false);
                   setUserMenuOpen(false);
                 }}
                 className={cn(
                   "flex h-8 items-center gap-1.5 rounded-lg bg-surface px-3 text-xs font-medium text-muted transition-colors",
-                  APP_ENV.IS_DEMO_MODE && "cursor-pointer hover:bg-elevated hover:text-fg",
+                  memberships.length > 1 && "cursor-pointer hover:bg-elevated hover:text-fg",
                 )}
               >
                 <span className="size-2 rounded-full bg-primary" />
@@ -192,31 +201,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="px-3 py-1.5 text-[11px] font-semibold tracking-wider text-subtle uppercase">
                     Chuyển tổ chức (Tenant)
                   </div>
-                  {TENANTS.map((t) => (
+                  {memberships.map((membership) => (
                     <button
-                      key={t.slug}
+                      key={membership.tenantId}
                       type="button"
                       onClick={() => {
-                        setTenantSlug(t.slug);
                         setTenantOpen(false);
+                        setAuthActionError(null);
+                        void switchTenant(membership.tenantSlug).then((nextRole) => {
+                          router.replace(ROLE_HOME[nextRole]);
+                        }).catch((error: unknown) => {
+                          setAuthActionError(error instanceof Error ? error.message : "Không chuyển được tổ chức.");
+                          setTenantOpen(true);
+                        });
                       }}
                       className={cn(
                         "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors hover:bg-surface",
-                        t.slug === tenant.slug && "bg-primary/8",
+                        membership.tenantSlug === tenant.slug && "bg-primary/8",
                       )}
                     >
                       <div
                         className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold text-white"
-                        style={{ background: t.brandColor }}
+                        style={{ background: membership.brandColor || tenant.brandColor }}
                       >
-                        {t.shortName}
+                        {(membership.tenantShortName || membership.tenantName).slice(0, 4)}
                       </div>
                       <div className="min-w-0">
-                        <div className="truncate text-xs font-semibold text-fg">{t.name}</div>
-                        <div className="font-mono text-[11px] text-muted">{t.slug}.codespace.vn</div>
+                        <div className="truncate text-xs font-semibold text-fg">{membership.tenantName}</div>
+                        <div className="font-mono text-[11px] text-muted">{membership.tenantSlug}.codespace.vn</div>
                       </div>
                     </button>
                   ))}
+                  {authActionError && <p className="px-3 py-2 text-xs text-danger">{authActionError}</p>}
                 </div>
               )}
             </div>
@@ -242,7 +258,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="absolute top-2 right-2.5 size-1.5 rounded-full bg-primary" />
             </button>
 
-            {/* User + Demo Role Switcher Dropdown */}
+            {/* Authenticated user menu */}
             <div className="relative">
               <button
                 type="button"
@@ -261,17 +277,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="absolute top-11 right-0 z-50 w-64 animate-fade-in rounded-2xl border border-line bg-card p-2 shadow-xl shadow-black/10">
                   <div className="border-b border-line px-2.5 pb-2">
                     <div className="text-xs font-semibold text-fg">{userName}</div>
+                    <div className="text-[11px] text-muted">{user?.email}</div>
                     <div className="text-[11px] text-muted">
                       Vai trò hiện tại: <span className="font-medium text-primary">{ROLE_META[role].short}</span>
                     </div>
                   </div>
 
-                  {APP_ENV.IS_DEMO_MODE && (
+                  {roles.length > 1 && (
                     <div className="py-1.5">
                       <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-subtle uppercase">
-                        Chuyển vai trò (Demo RBAC)
+                        Vai trò được cấp
                       </div>
-                      {(Object.keys(ROLE_META) as ViewRole[]).map((r) => (
+                      {roles.map((r) => (
                         <button
                           key={r}
                           type="button"
@@ -295,14 +312,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   )}
 
                   <div className="border-t border-line pt-1.5">
-                    <Link
-                      href="/login"
-                      onClick={closeAllMenus}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAllMenus();
+                        void logout().catch(() => undefined).finally(() => router.replace("/login"));
+                      }}
                       className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger/8"
                     >
                       <LogOut className="size-3.5" />
-                      Đăng xuất / Đổi tài khoản
-                    </Link>
+                      Đăng xuất
+                    </button>
                   </div>
                 </div>
               )}
