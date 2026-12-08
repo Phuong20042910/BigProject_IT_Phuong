@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { FileCode2, History, RotateCcw } from "lucide-react";
-import { VERDICT_LABEL, type Language, type Problem, type Submission } from "@/lib/types";
+import { VERDICT_LABEL, type Language, type ProblemDetailData, type Submission } from "@/lib/types";
 import { cn, formatNumber } from "@/lib/utils";
 import { VerdictBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ export function ProblemSubmissionsTab({
   submissions,
   onLoadCode,
 }: {
-  problem: Problem;
+  problem: Pick<ProblemDetailData, "id">;
   submissions: Submission[];
   onLoadCode: (code: string, lang: Language) => void;
 }) {

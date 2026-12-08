@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,32 +16,26 @@ import {
   Layers,
   Play,
   Plus,
-  RefreshCw,
   Save,
   Send,
   ShieldCheck,
   Sliders,
   Trash2,
-  UploadCloud,
   X,
 } from "lucide-react";
 import { Badge, ProblemStatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Callout, Progress, Table } from "@/components/ui/misc";
+import { Card, CardBody } from "@/components/ui/card";
+import { Callout, Table } from "@/components/ui/misc";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { problemsApi } from "@/lib/api/services/problems.api";
 import {
-  type AuthoringTestCase,
-  BENCHMARK_METRICS,
   CHECKER_OPTIONS,
   type CheckerKind,
-  INITIAL_TEST_CASES,
   LANGUAGE_MULTIPLIERS,
-  MODEL_SOLUTION_PREVIEW,
   OFFICIAL_TOPIC_TAGS,
   TESTLIB_CHECKER_PREVIEW,
-  UPLOADED_ZIP_BATCH,
   VISIBILITY_META,
 } from "@/lib/mock/authoring";
 import {
@@ -58,17 +52,15 @@ import { cn } from "@/lib/utils";
 
 type EditorStep = "statement" | "limits" | "tests" | "checker" | "benchmark";
 
-const DEFAULT_SUBTASKS: Subtask[] = [
-  { id: 1, constraint: "N ≤ 100", tests: "#1–#6", points: 20 },
-  { id: 2, constraint: "N ≤ 5.000", tests: "#7–#14", points: 30 },
-  { id: 3, constraint: "N ≤ 10⁵", tests: "#15–#22", points: 50 },
-];
+type EditorTestCase = { id: string; input: string; output: string; visibility: "SAMPLE" | "HIDDEN"; orderIndex: number; subtaskId: string | null };
 
-export function ProblemEditor({ problem }: { problem: Problem }) {
+export function ProblemEditor({ problem, initialTestCases = [], isVerified = false }: { problem: Problem; initialTestCases?: EditorTestCase[]; isVerified?: boolean }) {
   const { toast } = useToast();
 
   const [step, setStep] = useState<EditorStep>("statement");
   const [status, setStatus] = useState<ProblemStatus>(problem.status);
+  const [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   // Bước 1: Đề bài
   const [title, setTitle] = useState(problem.title);
@@ -92,42 +84,22 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
     "node20",
   ]);
   const [scoringType, setScoringType] = useState<ScoringType>(problem.scoringType);
-  const [subtasks, setSubtasks] = useState<Subtask[]>(
-    problem.subtasks && problem.subtasks.length > 0 ? problem.subtasks : DEFAULT_SUBTASKS,
-  );
+  const [subtasks, setSubtasks] = useState<Subtask[]>(problem.subtasks ?? []);
 
   // Bước 3: Test case & Re-judge
-  const [testCases, setTestCases] = useState<AuthoringTestCase[]>(INITIAL_TEST_CASES);
-  const [uploadingZip, setUploadingZip] = useState(false);
-  const [zipUploaded, setZipUploaded] = useState(false);
+  const [testCases] = useState<EditorTestCase[]>(initialTestCases);
 
-  const [rejudgeRunning, setRejudgeRunning] = useState(false);
-  const [rejudgeCount, setRejudgeCount] = useState(0);
-  const [rejudgeDone, setRejudgeDone] = useState(false);
 
   // Bước 4: Special Judge (Checker)
-  const [checkerKind, setCheckerKind] = useState<CheckerKind>(
-    problem.id === "P002" ? "SPECIAL_JUDGE" : "IGNORE_WS",
-  );
+  const [checkerKind, setCheckerKind] = useState<CheckerKind>("IGNORE_WS");
   const [checkerCode, setCheckerCode] = useState(TESTLIB_CHECKER_PREVIEW);
 
   // Bước 5: Benchmark & Gửi duyệt
-  const [benchmarkRunning, setBenchmarkRunning] = useState(false);
-  const [benchmarkedCount, setBenchmarkedCount] = useState(0);
-  const [benchmarkDone, setBenchmarkDone] = useState(false);
-  const [preChecks, setPreChecks] = useState<boolean[]>([true, true, true]);
+  const [benchmarkDone] = useState(isVerified);
+  const benchmarkRunning = false;
+  const [benchmarkedCount] = useState(isVerified ? initialTestCases.length : 0);
+  const [preChecks, setPreChecks] = useState<boolean[]>([false, false, false]);
 
-  const uploadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rejudgeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const benchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (uploadTimerRef.current) clearTimeout(uploadTimerRef.current);
-      if (rejudgeTimerRef.current) clearInterval(rejudgeTimerRef.current);
-      if (benchTimerRef.current) clearInterval(benchTimerRef.current);
-    };
-  }, []);
 
   const totalSubtaskPoints = subtasks.reduce((acc, s) => acc + (Number(s.points) || 0), 0);
   const subtaskPointsValid = scoringType === "ACM_ICPC" || totalSubtaskPoints === 100;
@@ -179,76 +151,24 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
     );
   }
 
-  function handleSimulateZipUpload() {
-    if (uploadingZip || zipUploaded) return;
-    setUploadingZip(true);
-    uploadTimerRef.current = setTimeout(() => {
-      setUploadingZip(false);
-      setZipUploaded(true);
-      setTestCases((prev) => [...prev, ...UPLOADED_ZIP_BATCH]);
-      toast({
-        title: "Đã tải & băm SHA-256 gói testcases_v3.zip",
-        description:
-          "2 cặp file .in/.out mới (#23, #24) đã lưu bất biến lên bucket s3://cj-tests/ và đồng bộ manifest.",
-        tone: "success",
-      });
-    }, 650);
-  }
-
-  function handleStartBulkRejudge() {
-    if (rejudgeRunning) return;
-    if (rejudgeTimerRef.current) clearInterval(rejudgeTimerRef.current);
-    setRejudgeRunning(true);
-    setRejudgeDone(false);
-    setRejudgeCount(0);
-
-    let current = 0;
-    rejudgeTimerRef.current = setInterval(() => {
-      current = Math.min(150, current + 25);
-      setRejudgeCount(current);
-      if (current >= 150) {
-        if (rejudgeTimerRef.current) {
-          clearInterval(rejudgeTimerRef.current);
-          rejudgeTimerRef.current = null;
-        }
-        setRejudgeRunning(false);
-        setRejudgeDone(true);
-        toast({
-          title: "Hoàn tất Chấm lại 150 bài nộp (Hàng đợi LOW)",
-          description: "37 bài đổi từ WA → AC sau khi vá Test #12. Bảng xếp hạng đã tự động cập nhật!",
-          tone: "success",
-        });
-      }
-    }, 280);
-  }
-
   function handleRunBenchmark() {
-    if (benchmarkRunning) return;
-    if (benchTimerRef.current) clearInterval(benchTimerRef.current);
-    setBenchmarkRunning(true);
-    setBenchmarkDone(false);
-    setBenchmarkedCount(0);
+    toast({ title: "Benchmark chưa được kết nối", description: "Chưa thể xác nhận kết quả benchmark từ judge worker.", tone: "warning" });
+  }
 
-    let count = 0;
-    benchTimerRef.current = setInterval(() => {
-      count += 2;
-      if (count >= BENCHMARK_METRICS.length) {
-        setBenchmarkedCount(BENCHMARK_METRICS.length);
-        if (benchTimerRef.current) {
-          clearInterval(benchTimerRef.current);
-          benchTimerRef.current = null;
-        }
-        setBenchmarkRunning(false);
-        setBenchmarkDone(true);
-        toast({
-          title: "Benchmark model_solution.cpp đạt 100% AC!",
-          description: "Max time 0.35s / TL 1.0s · Biên an toàn ×2.9 ✓. Đã mở khóa nút Gửi Hội đồng duyệt.",
-          tone: "success",
-        });
-      } else {
-        setBenchmarkedCount(count);
-      }
-    }, 220);
+  async function handleSaveDraft() {
+    setSaving(true);
+    try {
+      await problemsApi.saveDraft(problem.id, {
+        title, difficulty, tags, statement, inputDescription: inputSpec,
+        outputDescription: outputSpec, constraints, timeLimitMs, memoryLimitMb,
+        allowedLanguages: allowedLangs, scoringType, visibility,
+      });
+      toast({ title: "Đã lưu đề vào database", description: `Các thay đổi của “${title}” đã được cập nhật.`, tone: "success" });
+    } catch (error) {
+      toast({ title: "Không thể lưu đề", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleSubmitForReview() {
@@ -262,12 +182,13 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
       setStep("limits");
       return;
     }
-    setStatus("IN_REVIEW");
-    toast({
-      title: "Đã gửi đề bài lên Hội đồng duyệt (DRAFT → IN_REVIEW)",
-      description: `"${title}" (${problem.id}) đã chuyển vào hàng đợi của Giám thị / Hội đồng chuyên môn.`,
-      tone: "success",
-    });
+    setSubmitting(true);
+    void problemsApi.submitForReview(problem.id).then(() => {
+      setStatus("IN_REVIEW");
+      toast({ title: "Đã gửi đề lên Hội đồng duyệt", description: `“${title}” đã được cập nhật trong database.`, tone: "success" });
+    }).catch((error: unknown) => {
+      toast({ title: "Không thể gửi duyệt", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    }).finally(() => setSubmitting(false));
   }
 
   const allPreChecksDone = preChecks.every(Boolean);
@@ -288,20 +209,15 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
           <span className="text-subtle">/</span>
           <span className="font-mono text-xs text-primary">{problem.id}</span>
           <ProblemStatusBadge status={status} />
-          {benchmarkDone && <Badge tone="success">Benchmark ×2.9 ✓</Badge>}
+          {isVerified && <Badge tone="success">Lời giải chuẩn đã xác minh</Badge>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant="secondary"
-            onClick={() =>
-              toast({
-                title: "Đã lưu bản nháp đề bài",
-                description: `Mọi thay đổi của "${title}" đã được ghi lại.`,
-                tone: "info",
-              })
-            }
+            onClick={() => void handleSaveDraft()}
+            disabled={saving}
           >
             <Save className="size-3.5" />
             Lưu nháp
@@ -309,7 +225,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
           <Button
             size="sm"
             variant="primary"
-            disabled={!canSubmitReview}
+            disabled={!canSubmitReview || submitting}
             onClick={handleSubmitForReview}
             title={
               !benchmarkDone
@@ -894,150 +810,48 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
           {/* ==================== BƯỚC 3: TEST CASE & RE-JUDGE ==================== */}
           {step === "tests" && (
             <div className="space-y-6 animate-fade-in">
-              {/* Dropzone tải gói .zip lên MinIO / S3 */}
-              <button
-                type="button"
-                onClick={handleSimulateZipUpload}
-                disabled={uploadingZip}
-                className={cn(
-                  "flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors",
-                  zipUploaded
-                    ? "border-success/40 bg-success/8"
-                    : "border-line-strong bg-surface hover:border-primary/60 hover:bg-primary/5",
-                )}
-              >
-                <div className="flex size-11 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                  <UploadCloud className="size-5" />
-                </div>
-                <div className="text-sm font-semibold text-fg">
-                  {uploadingZip
-                    ? "Đang giải nén .zip, kiểm tra cặp .in/.out & băm SHA-256..."
-                    : zipUploaded
-                      ? "✓ Đã đồng bộ thêm 2 cặp .in/.out mới lên MinIO / S3 (s3://cj-tests/)"
-                      : "Nhấp để mô phỏng tải lên gói testcases_v3.zip (.in / .out)"}
-                </div>
-                <p className="max-w-xl text-xs text-muted">
-                  Judge Worker tải bộ test từ Object Storage (MinIO/S3) và đối chiếu chữ ký{" "}
-                  <code className="font-mono">SHA-256</code> để cache trên đĩa SSD cục bộ mà không cần truyền lại qua mạng.
-                </p>
-              </button>
+              <Callout tone="info" title="Test case được đọc trực tiếp từ database">
+                Danh sách bên dưới lấy từ các bản ghi TestCase của đề này. Tải bộ test từ MinIO/S3 chưa được cấu hình.
+              </Callout>
 
               {/* Bảng danh sách Test case */}
               <div className="rounded-xl border border-line bg-surface">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
                   <div className="text-sm font-semibold">
-                    Danh mục Test Case trên MinIO / S3 (Hiển thị đại diện {testCases.length} gói)
+                    Danh sách Test Case ({testCases.length})
                   </div>
                   <Badge tone="info" className="font-mono">
-                    Bucket: s3://cj-tests/{problem.id}/
+                    Database
                   </Badge>
                 </div>
                 <Table>
                   <thead>
                     <tr>
                       <th className="w-16">#</th>
-                      <th>Định danh cặp file</th>
+                      <th>ID</th>
                       <th>Phân loại</th>
-                      <th>Subtask</th>
-                      <th>Kích thước (.in / .out)</th>
-                      <th>Mã băm SHA-256 & Object Key</th>
+                      <th>Thứ tự</th>
+                      <th>Dữ liệu vào</th>
+                      <th>Đáp án</th>
                     </tr>
                   </thead>
                   <tbody>
                     {testCases.map((tc) => (
-                      <tr
-                        key={tc.index}
-                        className={cn(tc.index === 12 && "bg-warning/6")}
-                      >
-                        <td className="font-mono text-xs font-semibold">#{tc.index}</td>
-                        <td>
-                          <div className="font-mono text-xs font-medium text-fg">{tc.name}</div>
-                          {tc.note && (
-                            <div
-                              className={cn(
-                                "mt-0.5 text-[11px]",
-                                tc.index === 12 ? "font-medium text-warning" : "text-muted",
-                              )}
-                            >
-                              {tc.note}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <Badge tone={tc.kind === "SAMPLE" ? "info" : "neutral"}>
-                            {tc.kind === "SAMPLE" ? "Mẫu (Công khai)" : "Ẩn (Chấm thi)"}
-                          </Badge>
-                        </td>
-                        <td className="font-mono text-xs">Subtask #{tc.subtask}</td>
-                        <td className="font-mono text-xs text-muted">
-                          {tc.inputSize} / {tc.outputSize}
-                        </td>
-                        <td>
-                          <div className="font-mono text-xs text-fg">{tc.sha256}</div>
-                          <div className="font-mono text-[10px] text-subtle">{tc.s3ObjectKey}</div>
-                        </td>
+                      <tr key={tc.id}>
+                        <td className="font-mono text-xs font-semibold">{tc.id.slice(0, 8)}</td>
+                        <td><Badge tone={tc.visibility === "SAMPLE" ? "info" : "neutral"}>{tc.visibility === "SAMPLE" ? "Mẫu" : "Ẩn"}</Badge></td>
+                        <td className="font-mono text-xs">{tc.orderIndex + 1}</td>
+                        <td><pre className="max-h-20 max-w-xs overflow-auto whitespace-pre-wrap font-mono text-xs">{tc.input}</pre></td>
+                        <td><pre className="max-h-20 max-w-xs overflow-auto whitespace-pre-wrap font-mono text-xs">{tc.output}</pre></td>
                       </tr>
                     ))}
+                    {testCases.length === 0 && <tr><td colSpan={5} className="py-6 text-center text-muted">Chưa có test case trong database.</td></tr>}
                   </tbody>
                 </Table>
               </div>
-
-              {/* Bảng điều khiển Bulk Re-judge */}
-              <Card className="border-warning/40 bg-warning/5">
-                <CardHeader
-                  icon={<RefreshCw className={cn(rejudgeRunning && "animate-spin")} />}
-                  title="Chấm lại hàng loạt (Bulk Re-judge) sau khi cập nhật Test #12"
-                  description="Tình huống nghiệp vụ: Phát hiện Test #12 bị lỗi đáp án .out → Đẩy 150 bài nộp cũ vào hàng đợi ưu tiên THẤP (LOW Priority Queue)"
-                  action={
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={rejudgeRunning}
-                      onClick={handleStartBulkRejudge}
-                    >
-                      <RefreshCw className="size-3.5" />
-                      {rejudgeRunning
-                        ? `Đang chấm lại (${rejudgeCount}/150)...`
-                        : rejudgeDone
-                          ? "Chạy lại Bulk Re-judge"
-                          : "Chấm lại 150 bài nộp (Queue LOW)"}
-                    </Button>
-                  }
-                />
-                <CardBody className="space-y-3">
-                  <p className="text-xs leading-relaxed text-muted">
-                    Tác vụ Re-judge được định tuyến riêng sang <b>Hàng đợi ưu tiên THẤP (LOW)</b> để tuyệt đối không làm nghẽn luồng nộp bài trực tiếp (<b>HIGH</b>) của các phòng thi đang diễn ra.
-                  </p>
-
-                  {(rejudgeRunning || rejudgeDone) && (
-                    <div className="space-y-2 rounded-xl border border-line bg-card p-3.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-fg">
-                          {rejudgeRunning
-                            ? "Worker Pool đang chấm đối soát lại 150 bài nộp lịch sử..."
-                            : "✓ Đã hoàn tất đối soát toàn bộ 150 bài nộp!"}
-                        </span>
-                        <span className="font-mono text-muted">{rejudgeCount} / 150 bài</span>
-                      </div>
-                      <Progress
-                        value={rejudgeCount}
-                        max={150}
-                        tone={rejudgeDone ? "success" : "warning"}
-                      />
-                      {rejudgeDone && (
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/35 bg-success/12 px-3 py-2 text-xs text-success">
-                          <span className="font-semibold">
-                            ✓ Kết quả Re-judge: 37 bài đổi từ WA → AC, bảng xếp hạng đã cập nhật!
-                          </span>
-                          <span className="font-mono text-[11px]">
-                            113 bài giữ nguyên · 0 lỗi Sandbox
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </CardBody>
-              </Card>
+              <Callout tone="warning" title="Re-judge chưa được kết nối">
+                Chưa có backend queue để chấm lại bài nộp; trang không hiển thị kết quả giả lập.
+              </Callout>
             </div>
           )}
 
@@ -1046,14 +860,9 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
             <div className="space-y-5 animate-fade-in">
               <Callout
                 tone="info"
-                title="Vì sao bài truy vết Đường đi ngắn nhất cần Special Judge (Custom Checker)?"
+                title="Cấu hình Special Judge"
               >
-                Trong ví dụ đồ thị 4 đỉnh của bài <b>P002</b>, cả hai hành trình{" "}
-                <code className="font-mono">1 → 2 → 4</code> (trọng số <code className="font-mono">2 + 3 = 5</code>) và{" "}
-                <code className="font-mono">1 → 3 → 4</code> (trọng số <code className="font-mono">1 + 4 = 5</code>) đều là{" "}
-                <b>đường đi ngắn nhất hợp lệ</b>. Nếu so khớp văn bản tĩnh với file <code className="font-mono">.out</code>,
-                thí sinh in nghiệm thứ hai sẽ bị chấm <b>WA oan</b>. Trình chấm <code className="font-mono">testlib.h</code> giải
-                quyết triệt để bằng cách kiểm tra tính hợp lệ của cạnh và tổng trọng số bằng đáp án tối ưu.
+                Thiết lập hiện tại chỉ là cấu hình trên giao diện; lưu cấu hình checker vào database chưa được hỗ trợ.
               </Callout>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -1147,7 +956,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     <Badge tone="primary">C++20 · O((N+M) log N)</Badge>
                   </div>
                   <pre className="max-h-[340px] overflow-auto rounded-xl border border-line bg-bg p-3.5 font-mono text-[11px] leading-relaxed text-fg">
-                    {MODEL_SOLUTION_PREVIEW}
+                    Lời giải chuẩn chưa được lưu trong database.
                   </pre>
                   <Button
                     variant="primary"
@@ -1157,7 +966,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                   >
                     <Play className="size-4" />
                     {benchmarkRunning
-                      ? `Đang chạy Benchmark (${benchmarkedCount}/${BENCHMARK_METRICS.length} nhóm test)...`
+                      ? `Đang chạy Benchmark (${benchmarkedCount}/${testCases.length} nhóm test)...`
                       : benchmarkDone
                         ? "↺ Chạy lại Benchmark lời giải chuẩn"
                         : "▶ Chạy Benchmark model_solution.cpp trên toàn bộ Test"}
@@ -1177,11 +986,11 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
-                      {BENCHMARK_METRICS.map((m, idx) => {
+                      {testCases.map((test, idx) => {
                         const executed = idx < benchmarkedCount;
                         return (
                           <div
-                            key={m.testIndex}
+                            key={test.id}
                             className={cn(
                               "rounded-lg border p-2.5 transition-all",
                               executed
@@ -1192,7 +1001,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                             )}
                           >
                             <div className="flex items-center justify-between font-mono text-xs">
-                              <span className="font-semibold">Test #{m.testIndex}</span>
+                              <span className="font-semibold">Test #{test.orderIndex + 1}</span>
                               <span
                                 className={cn(
                                   "font-bold",
@@ -1203,7 +1012,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                               </span>
                             </div>
                             <div className="mt-1 font-mono text-[11px] text-muted">
-                              {executed ? `${m.timeMs}ms · ${m.memoryMb}MB` : `Subtask #${m.subtask}`}
+                              {test.visibility === "HIDDEN" ? "Test ẩn" : "Test mẫu"} · {executed ? "Đã xác minh" : "Chưa chạy benchmark"}
                             </div>
                           </div>
                         );
@@ -1215,12 +1024,12 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 text-sm font-semibold text-success">
                             <CheckCircle2 className="size-4" />
-                            Max time 0.35s / TL 1.0s · Biên an toàn ×2.9 ✓
+                            Lời giải chuẩn đã vượt qua toàn bộ test case
                           </div>
                           <Badge tone="success">Đạt chuẩn xuất bản</Badge>
                         </div>
                         <p className="mt-1 text-xs text-fg/85">
-                          Bộ nhớ đỉnh <b>42.0 MB / {memoryLimitMb} MB</b> (16.4%). Biên thời gian ×2.9 đảm bảo lời giải chuẩn cài bằng Java (TL ×2.0) và Python (TL ×3.0) không bị TLE do sai số phần cứng.
+                          Trạng thái xác minh được lấy từ bản ghi bài toán trong database.
                         </p>
                       </div>
                     ) : (
@@ -1239,7 +1048,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     <div className="space-y-2">
                       {[
                         "Đã rà soát công thức toán học, ràng buộc biên và ít nhất 1 Sample Test khớp đề.",
-                        "Bộ test ẩn trên MinIO/S3 đã bao gồm test cực đại & đồ thị suy biến, tổng điểm Subtask = 100.",
+                        "Bộ test ẩn đã được lưu cho bài toán.",
                         "Đã chọn đúng trình chấm Checker / Special Judge và không chứa dữ liệu nhạy cảm.",
                       ].map((label, i) => (
                         <label
@@ -1264,19 +1073,10 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                       <div className="text-xs text-muted">
                         Trạng thái hiện tại: <ProblemStatusBadge status={status} />
-                        {status !== "DRAFT" && status !== "IN_REVIEW" && (
-                          <button
-                            type="button"
-                            onClick={() => setStatus("DRAFT")}
-                            className="ml-2 text-primary hover:underline"
-                          >
-                            (Chuyển về DRAFT để gửi duyệt lại)
-                          </button>
-                        )}
                       </div>
                       <Button
                         variant="primary"
-                        disabled={!canSubmitReview}
+                        disabled={!canSubmitReview || submitting}
                         onClick={handleSubmitForReview}
                       >
                         <Send className="size-4" />

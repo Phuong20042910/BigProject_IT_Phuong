@@ -110,20 +110,8 @@ export class ProblemsService {
         title: true,
         difficulty: true,
         tags: true,
-        timeLimitMs: true,
-        memoryLimitMb: true,
-        allowedLanguages: true,
         scoringType: true,
-        visibility: true,
-        status: true,
-        createdAt: true,
         author: { select: { id: true, fullName: true } },
-        _count: {
-          select: {
-            testCases: true,
-            subtasks: true,
-          },
-        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -158,35 +146,42 @@ export class ProblemsService {
         updatedAt: true,
         author: { select: { id: true, fullName: true, email: true } },
         reviewer: { select: { id: true, fullName: true, email: true } },
-        _count: { select: { testCases: true, subtasks: true } },
+        _count: {
+          select: {
+            testCases: true,
+            subtasks: true,
+          },
+        },
+        testCases: { select: { id: true, visibility: true } },
       },
       orderBy: { updatedAt: 'desc' },
     });
   }
 
   async getPublic(id: string) {
-    const problem = await this.db.problem.findFirst({
-      where: { id, status: ProblemStatus.PUBLISHED },
-      include: {
-        author: { select: { id: true, fullName: true } },
-        subtasks: {
-          orderBy: { orderIndex: 'asc' },
-          select: { id: true, name: true, constraintsNote: true, maxScore: true, orderIndex: true },
+    const [problem, hiddenTestCount] = await Promise.all([
+      this.db.problem.findFirst({
+        where: { id, status: ProblemStatus.PUBLISHED },
+        include: {
+          author: { select: { id: true, fullName: true } },
+          subtasks: {
+            orderBy: { orderIndex: 'asc' },
+            select: { id: true, name: true, constraintsNote: true, maxScore: true, orderIndex: true },
+          },
+          testCases: {
+            where: { visibility: TestVisibility.SAMPLE },
+            orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
+            select: { id: true, input: true, output: true, explanation: true, orderIndex: true },
+          },
         },
-        testCases: {
-          where: { visibility: TestVisibility.SAMPLE },
-          orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
-          select: { id: true, input: true, output: true, explanation: true, orderIndex: true },
-        },
-      },
-    });
+      }),
+      this.db.testCase.count({
+        where: { problemId: id, visibility: TestVisibility.HIDDEN },
+      }),
+    ]);
     if (!problem) {
       throw new NotFoundException('Problem not found');
     }
-
-    const hiddenTestCount = await this.db.testCase.count({
-      where: { problemId: id, visibility: TestVisibility.HIDDEN },
-    });
 
     return {
       ...problem,

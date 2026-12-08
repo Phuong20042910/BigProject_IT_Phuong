@@ -201,8 +201,8 @@ model Problem {
   contestProblems ContestProblem[]
 
   @@unique([tenantId, slug])
-  @@index([tenantId, status])
-  @@index([status, visibility])
+  @@index([status, visibility, createdAt])
+  @@index([tenantId, status, createdAt])
 }
 
 model Subtask {

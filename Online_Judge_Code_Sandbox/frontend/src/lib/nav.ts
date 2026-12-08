@@ -49,6 +49,7 @@ export interface NavItem {
 
 /** Toàn bộ màn hình của hệ thống + role được phép truy cập (RBAC phía client) */
 export const NAV_ITEMS: NavItem[] = [
+  { href: "/overview", title: "Tổng quan", icon: LayoutDashboard, group: "Không gian làm việc", roles: ["CT", "PS", "PR", "TA", "SA"] },
   { href: "/problems", title: "Bài tập", icon: BookOpen, group: "Học tập & Thi đấu", roles: ["CT", "PS"] },
   { href: "/submissions", title: "Lịch sử nộp bài", icon: History, group: "Học tập & Thi đấu", roles: ["CT"] },
   { href: "/contests", title: "Kỳ thi", icon: Trophy, group: "Học tập & Thi đấu", roles: ["CT", "PS", "PR", "TA"] },
@@ -71,11 +72,11 @@ export const IDE_ICON = Terminal;
 
 /** Trang mặc định khi đổi sang một role */
 export const ROLE_HOME: Record<Role, string> = {
-  CT: "/problems",
-  PS: "/setter",
-  PR: "/proctor",
-  TA: "/tenant",
-  SA: "/platform",
+  CT: "/overview",
+  PS: "/overview",
+  PR: "/overview",
+  TA: "/overview",
+  SA: "/overview",
 };
 
 export function canAccess(role: Role, allowed: Role[]) {
