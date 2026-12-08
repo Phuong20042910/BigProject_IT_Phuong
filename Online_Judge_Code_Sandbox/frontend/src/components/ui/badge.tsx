@@ -94,6 +94,7 @@ const PROBLEM_TONE: Record<ProblemStatus, Tone> = {
   IN_REVIEW: "warning",
   APPROVED: "success",
   REJECTED: "danger",
+  PUBLISHED: "primary",
 };
 
 export function ProblemStatusBadge({ status }: { status: ProblemStatus }) {

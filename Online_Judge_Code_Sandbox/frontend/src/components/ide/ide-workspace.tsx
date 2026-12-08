@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   ChevronLeft,
@@ -15,15 +14,13 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { PROBLEMS, STARTER_CODE } from "@/lib/mock/problems";
-import { SUBMISSIONS } from "@/lib/mock/judge";
+import { STARTER_CODE } from "@/lib/mock/problems";
 import {
-  DIFFICULTY_LABEL,
   LANGUAGES,
   VERDICT_LABEL,
   type Contest,
   type Language,
-  type Problem,
+  type ProblemDetailData,
   type Submission,
   type TestCaseResult,
   type Verdict,
@@ -67,8 +64,7 @@ const FILE_EXT: Record<Language, string> = {
   node20: "main.js",
 };
 
-export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?: Contest }) {
-  const router = useRouter();
+export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData; contest?: Contest }) {
   const { userName, tenant } = useApp();
   const { toast } = useToast();
 
@@ -82,9 +78,7 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
   const [language, setLanguage] = useState<Language>("python311");
   const [code, setCode] = useState<string>(() => STARTER_CODE.python311 ?? "");
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
-  const [simulatedVerdict, setSimulatedVerdict] = useState<Verdict>(() =>
-    problem.myStatus && problem.myStatus !== "TRIED" ? problem.myStatus : "AC",
-  );
+  const [simulatedVerdict, setSimulatedVerdict] = useState<Verdict>("AC");
 
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("sample");
   const [selectedSampleIdx, setSelectedSampleIdx] = useState<number>(0);
@@ -145,14 +139,9 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
     return () => window.removeEventListener("blur", handleWindowBlur);
   }, [mode, toast]);
 
-  const problemSubmissions = useMemo(() => {
-    const historical = SUBMISSIONS.filter((s) => s.problemId === problem.id);
-    return [...sessionSubmissions, ...historical];
-  }, [problem.id, sessionSubmissions]);
+  const problemSubmissions = sessionSubmissions;
 
-  const lastVerdict: Verdict | undefined =
-    sessionSubmissions[0]?.verdict ??
-    (problem.myStatus && problem.myStatus !== "TRIED" ? problem.myStatus : problemSubmissions[0]?.verdict);
+  const lastVerdict: Verdict | undefined = sessionSubmissions[0]?.verdict;
 
   const isContestExpired = mode === "contest" && contestSeconds === 0;
   const isBusy =
@@ -512,21 +501,6 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
             {problem.id}. {problem.title}
           </span>
 
-          <div className="relative ml-1 hidden md:block">
-            <select
-              aria-label="Chuyển nhanh bài tập"
-              value={problem.id}
-              onChange={(e) => router.push(`/problems/${e.target.value}`)}
-              className="h-8 cursor-pointer appearance-none rounded-lg border border-line bg-card pr-7 pl-2.5 text-xs font-medium text-muted outline-none hover:border-line-strong hover:text-fg"
-            >
-              {PROBLEMS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.id}. {p.title} ({DIFFICULTY_LABEL[p.difficulty]})
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-subtle" />
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
