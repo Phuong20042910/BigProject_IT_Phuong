@@ -4,10 +4,11 @@ import { JudgeModule } from './judge/judge.module';
 import { PrismaService } from './prisma.service';
 import { AdminProblemsController, ProblemsController } from './problems.controller';
 import { ProblemsService } from './problems.service';
+import { ProgrammingLanguagesController } from './programming-languages.controller';
 
 @Module({
   imports: [AuthModule, JudgeModule],
-  controllers: [ProblemsController, AdminProblemsController],
+  controllers: [ProblemsController, AdminProblemsController, ProgrammingLanguagesController],
   providers: [ProblemsService, PrismaService],
 })
 export class AppModule {}

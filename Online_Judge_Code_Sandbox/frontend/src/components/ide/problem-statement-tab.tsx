@@ -1,36 +1,12 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Clock, Copy, Cpu, Layers, ShieldCheck, Terminal } from "lucide-react";
 import type { ProblemDetailData } from "@/lib/types";
 import { Badge, DifficultyBadge } from "@/components/ui/badge";
 import { Callout, Table } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
-
-/** Hiển thị inline markdown đơn giản (**in đậm**, `code`) */
-function renderStatementMarkdown(text: string) {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return tokens.map((part, idx) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return (
-        <strong key={idx} className="font-semibold text-fg">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return (
-        <code
-          key={idx}
-          className="rounded border border-line bg-elevated px-1.5 py-0.5 font-mono text-xs text-primary"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <Fragment key={idx}>{part}</Fragment>;
-  });
-}
+import { ProblemMarkdown } from "@/components/problems/problem-markdown";
 
 export function ProblemStatementTab({
   problem,
@@ -107,7 +83,7 @@ export function ProblemStatementTab({
       {/* Nội dung đề bài */}
       <section className="space-y-2">
         <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">Mô tả bài toán</h2>
-        <p className="text-sm leading-relaxed text-fg/95">{renderStatementMarkdown(problem.statement)}</p>
+        <ProblemMarkdown text={problem.statement} className="space-y-2 text-sm leading-relaxed text-fg/95" />
       </section>
 
       {/* Input / Output specs */}
@@ -126,7 +102,7 @@ export function ProblemStatementTab({
       <section className="space-y-1.5">
         <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">Ràng buộc (Constraints)</h3>
         <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5 font-mono text-xs text-warning">
-          {problem.constraints}
+          <ProblemMarkdown text={problem.constraints} />
         </div>
       </section>
 

@@ -22,7 +22,7 @@ export default function SetterProblemDetailPage() {
   const problem: Problem | null = record ? {
     id: record.id, slug: record.slug, title: record.title, difficulty: record.difficulty,
     tags: record.tags, acceptanceRate: 0, timeLimitMs: record.timeLimitMs,
-    memoryLimitMb: record.memoryLimitMb, scoringType: record.scoringType,
+    memoryLimitMb: record.memoryLimitMb, allowedLanguages: record.allowedLanguages, scoringType: record.scoringType,
     visibility: record.visibility, status: record.status === "PUBLISHED" ? "APPROVED" : record.status,
     author: record.author?.fullName ?? "Chưa có tác giả", statement: record.statement,
     inputSpec: record.inputDescription, outputSpec: record.outputDescription,

@@ -23,6 +23,7 @@ import {
   VerifySolutionDto,
 } from './dto';
 import { isLanguageAllowed, outputsMatch } from './judge/judge.types';
+import { getLanguageAdjustedLimits } from './judge/language-limits';
 import { SandboxService } from './judge/sandbox.service';
 import { PrismaService } from './prisma.service';
 
@@ -53,6 +54,17 @@ export class ProblemsService {
 
   async create(dto: CreateProblemDto, user?: AuthUser) {
     const { samples = [], subtasks = [], slug, ...data } = dto;
+    const activeLanguages = await this.db.programmingLanguage.findMany({
+      where: { isActive: true },
+      select: { languageCode: true },
+    });
+    const activeLanguageCodes = activeLanguages.map(({ languageCode }) => languageCode);
+    const requestedLanguages = data.allowedLanguages.length
+      ? data.allowedLanguages.filter((code) => activeLanguageCodes.includes(code))
+      : activeLanguageCodes;
+    if (requestedLanguages.length === 0) {
+      throw new BadRequestException('Không có ngôn ngữ đang hoạt động trong database để gán cho đề.');
+    }
     const tenantId = user?.tenantId ?? null;
     const authorId = user && !user.viaApiKey ? user.userId : null;
     const finalSlug = slug ? slugify(slug) : `${slugify(dto.title)}-${Date.now().toString(36).slice(-4)}`;
@@ -60,6 +72,7 @@ export class ProblemsService {
     return this.db.problem.create({
       data: {
         ...data,
+        allowedLanguages: requestedLanguages,
         slug: finalSlug,
         tenantId,
         authorId,
@@ -158,6 +171,22 @@ export class ProblemsService {
     });
   }
 
+  async listActiveLanguages() {
+    return this.db.programmingLanguage.findMany({
+      where: { isActive: true },
+      select: {
+        languageCode: true,
+        languageName: true,
+        fileExtension: true,
+        version: true,
+        timeMultiplier: true,
+        memoryBonusMb: true,
+        technicalNote: true,
+      },
+      orderBy: [{ languageName: 'asc' }, { version: 'asc' }],
+    });
+  }
+
   async getPublic(id: string) {
     const [problem, hiddenTestCount] = await Promise.all([
       this.db.problem.findFirst({
@@ -205,12 +234,54 @@ export class ProblemsService {
     return problem;
   }
 
+  async deleteDraft(id: string, user: AuthUser) {
+    const problem = await this.db.problem.findUnique({
+      where: { id },
+      select: { id: true, tenantId: true, status: true },
+    });
+    if (!problem || (user.tenantId && !user.isSuperAdmin && problem.tenantId !== user.tenantId)) {
+      throw new NotFoundException('Problem not found');
+    }
+    if (problem.status !== ProblemStatus.DRAFT) {
+      throw new ConflictException('Chỉ có thể xóa đề ở trạng thái DRAFT.');
+    }
+
+    const [submissionCount, contestProblemCount] = await Promise.all([
+      this.db.submission.count({ where: { problemId: id } }),
+      this.db.contestProblem.count({ where: { problemId: id } }),
+    ]);
+    if (submissionCount > 0 || contestProblemCount > 0) {
+      throw new ConflictException('Không thể xóa đề đã có bài nộp hoặc đã được thêm vào kỳ thi.');
+    }
+
+    try {
+      await this.db.problem.delete({ where: { id } });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ConflictException('Đề đang được dữ liệu khác sử dụng nên không thể xóa.');
+      }
+      throw error;
+    }
+    return { id, deleted: true };
+  }
+
   async update(id: string, dto: UpdateProblemDto) {
     const existing = await this.db.problem.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException('Problem not found');
 
     if (existing.status !== ProblemStatus.DRAFT && existing.status !== ProblemStatus.REJECTED) {
       throw new ConflictException(`Cannot edit problem in status "${existing.status}". Only DRAFT or REJECTED can be edited.`);
+    }
+
+    if (dto.allowedLanguages !== undefined) {
+      const activeLanguages = await this.db.programmingLanguage.findMany({
+        where: { isActive: true },
+        select: { languageCode: true },
+      });
+      const activeCodes = new Set(activeLanguages.map(({ languageCode }) => languageCode));
+      if (dto.allowedLanguages.some((code) => !activeCodes.has(code))) {
+        throw new BadRequestException('Chỉ được chọn ngôn ngữ đang hoạt động trong database.');
+      }
     }
 
     const invalidateVerification =
@@ -346,6 +417,13 @@ export class ProblemsService {
       throw new BadRequestException('Cannot verify solution: problem has no test cases');
     }
 
+    const limits = await getLanguageAdjustedLimits(
+      this.db,
+      dto.language,
+      problem.timeLimitMs,
+      problem.memoryLimitMb,
+    );
+
     const results: Array<{
       testCaseId: string;
       visibility: TestVisibility;
@@ -361,8 +439,7 @@ export class ProblemsService {
         language: dto.language,
         sourceCode: dto.sourceCode,
         stdin: tc.input,
-        timeLimitMs: problem.timeLimitMs,
-        memoryLimitMb: problem.memoryLimitMb,
+        ...limits,
       });
 
       let verdict: 'AC' | 'WA' | 'TLE' | 'MLE' | 'RE' | 'CE' | 'SYSTEM_ERROR';

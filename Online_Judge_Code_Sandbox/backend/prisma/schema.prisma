@@ -89,13 +89,16 @@ model UserRole {
 }
 
 model ProgrammingLanguage {
-  id            String       @id @default(uuid())
-  languageName  String
-  languageCode  String       @unique
-  fileExtension String
-  version       String
-  isActive      Boolean      @default(true)
-  submissions   Submission[]
+  id              String       @id @default(uuid())
+  languageName    String
+  languageCode    String       @unique
+  fileExtension   String
+  version         String
+  timeMultiplier  Float        @default(1)
+  memoryBonusMb   Int          @default(0)
+  technicalNote   String       @default("")
+  isActive        Boolean      @default(true)
+  submissions     Submission[]
 
   @@map("ProgrammingLanguages")
 }

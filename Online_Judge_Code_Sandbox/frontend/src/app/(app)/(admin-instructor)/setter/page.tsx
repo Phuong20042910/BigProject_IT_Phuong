@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
+  AlertTriangle,
   Database,
   FileCheck2,
   FileClock,
@@ -11,9 +13,11 @@ import {
   FolderArchive,
   Globe,
   Lock,
+  MoreHorizontal,
   Plus,
   Shield,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { RoleGuard } from "@/components/layout/role-guard";
@@ -61,13 +65,26 @@ export default function SetterDashboardPage() {
 }
 
 function SetterDashboardContent() {
+  const router = useRouter();
   const { toast } = useToast();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [allProblems, setAllProblems] = useState<AdminProblemListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [openActionsId, setOpenActionsId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AdminProblemListItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+
+  useEffect(() => {
+    if (!pendingDelete || deletingId === pendingDelete.id) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPendingDelete(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [deletingId, pendingDelete]);
 
   // State modal tạo đề nhanh
   const [newTitle, setNewTitle] = useState("");
@@ -116,12 +133,28 @@ function SetterDashboardContent() {
       const created = await problemsApi.createDraft({ title: clean, difficulty: newDifficulty, scoringType: newScoring, visibility: newVisibility });
       setCreateOpen(false);
       setNewTitle("");
-      await loadProblems();
-      window.location.assign(`/setter/${created.id}`);
+      router.push(`/setter/${created.id}`);
     } catch (error) {
       toast({ title: "Không thể tạo đề", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleDeleteDraft() {
+    const problem = pendingDelete;
+    if (!problem || problem.status !== "DRAFT") return;
+
+    setDeletingId(problem.id);
+    try {
+      await problemsApi.deleteDraft(problem.id);
+      setAllProblems((current) => current.filter((item) => item.id !== problem.id));
+      setPendingDelete(null);
+      toast({ title: "Đã xóa bản nháp", description: `Đề “${problem.title}” đã được xóa.`, tone: "success" });
+    } catch (error) {
+      toast({ title: "Không thể xóa đề", description: error instanceof Error ? error.message : "Đã xảy ra lỗi khi xóa đề.", tone: "danger" });
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -139,7 +172,7 @@ function SetterDashboardContent() {
             </Button>
             <Button variant="primary" onClick={() => setCreateOpen(true)}>
               <Plus className="size-4" />
-              ＋ Tạo đề mới
+              Tạo đề mới
             </Button>
           </>
         }
@@ -262,14 +295,47 @@ function SetterDashboardContent() {
                       TL {(p.timeLimitMs / 1000).toFixed(1)}s · ML {p.memoryLimitMb} MB
                     </div>
                   </td>
-                  <td className="text-right">
-                    <Link href={editorHref}>
-                      <Button size="sm" variant="secondary">
-                        <FilePenLine className="size-3.5" />
-                        Soạn sửa
-                        <ArrowRight className="size-3.5" />
-                      </Button>
-                    </Link>
+                  <td>
+                    <div className="flex justify-end gap-2">
+                      <Link href={editorHref}>
+                        <Button size="sm" variant="secondary">
+                          <FilePenLine className="size-3.5" />
+                          Soạn sửa
+                          <ArrowRight className="size-3.5" />
+                        </Button>
+                      </Link>
+                      {p.status === "DRAFT" && (
+                        <div className="relative">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => setOpenActionsId((current) => current === p.id ? null : p.id)}
+                            aria-label={`Thao tác khác cho ${p.title}`}
+                            aria-haspopup="menu"
+                            aria-expanded={openActionsId === p.id}
+                            disabled={deletingId === p.id}
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </Button>
+                          {openActionsId === p.id && (
+                            <div role="menu" className="absolute right-0 z-20 mt-1 min-w-40 rounded-xl border border-line bg-card p-1.5 shadow-xl">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenActionsId(null);
+                                  setPendingDelete(p);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-danger transition-colors hover:bg-danger/10 focus-visible:bg-danger/10 focus-visible:outline-none"
+                              >
+                                <Trash2 className="size-3.5" />
+                                Xóa bản nháp
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -377,6 +443,44 @@ function SetterDashboardContent() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && deletingId !== pendingDelete.id) setPendingDelete(null);
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-draft-title"
+            aria-describedby="delete-draft-description"
+            className="w-full max-w-md animate-fade-in rounded-2xl border border-line-strong bg-card shadow-2xl"
+          >
+            <div className="flex gap-4 p-5">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+                <AlertTriangle className="size-5" />
+              </div>
+              <div>
+                <h2 id="delete-draft-title" className="text-base font-semibold text-fg">Xóa bản nháp?</h2>
+                <p id="delete-draft-description" className="mt-2 text-sm leading-6 text-muted">
+                  Bạn sắp xóa <span className="font-semibold text-fg">“{pendingDelete.title}”</span>. Thao tác này không thể hoàn tác.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
+              <Button variant="secondary" onClick={() => setPendingDelete(null)} disabled={deletingId === pendingDelete.id}>
+                Hủy
+              </Button>
+              <Button variant="danger" onClick={() => void handleDeleteDraft()} disabled={deletingId === pendingDelete.id}>
+                <Trash2 className="size-4" />
+                {deletingId === pendingDelete.id ? "Đang xóa…" : "Xóa bản nháp"}
+              </Button>
+            </div>
+          </section>
         </div>
       )}
     </div>
