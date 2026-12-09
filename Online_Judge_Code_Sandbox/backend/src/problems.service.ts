@@ -285,8 +285,13 @@ export class ProblemsService {
     }
 
     const invalidateVerification =
+      dto.statement !== undefined ||
+      dto.inputDescription !== undefined ||
+      dto.outputDescription !== undefined ||
+      dto.constraints !== undefined ||
       dto.timeLimitMs !== undefined ||
       dto.memoryLimitMb !== undefined ||
+      dto.scoringType !== undefined ||
       dto.allowedLanguages !== undefined;
 
     return this.db.problem.update({
@@ -390,14 +395,41 @@ export class ProblemsService {
     const existing = await this.db.testCase.findFirst({ where: { id: testCaseId, problemId } });
     if (!existing) throw new NotFoundException('Test case not found');
 
-    await this.db.testCase.delete({ where: { id: testCaseId } });
-    await this.db.problem.update({ where: { id: problemId }, data: { isVerified: false } });
+    await this.db.$transaction(async (tx) => {
+      await tx.testCase.delete({ where: { id: testCaseId } });
+      const remaining = await tx.testCase.findMany({
+        where: { problemId },
+        orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
+        select: { id: true },
+      });
+      for (const [orderIndex, testCase] of remaining.entries()) {
+        await tx.testCase.update({ where: { id: testCase.id }, data: { orderIndex } });
+      }
+      await tx.problem.update({ where: { id: problemId }, data: { isVerified: false } });
+    });
     return { deleted: true, id: testCaseId };
   }
 
   // =========================================================
   // Reference Solution Verification (uses Flow 3 Sandbox)
   // =========================================================
+
+  async saveReferenceSolution(problemId: string, dto: VerifySolutionDto) {
+    const problem = await this.assertEditableProblem(problemId);
+    if (!isLanguageAllowed(dto.language, problem.allowedLanguages)) {
+      throw new BadRequestException(`Language "${dto.language}" is not allowed for this problem`);
+    }
+
+    return this.db.problem.update({
+      where: { id: problemId },
+      data: {
+        referenceSolution: dto.sourceCode,
+        referenceLanguage: dto.language,
+        isVerified: false,
+      },
+      select: { id: true, referenceSolution: true, referenceLanguage: true, isVerified: true },
+    });
+  }
 
   async verifySolution(problemId: string, dto: VerifySolutionDto) {
     const problem = await this.db.problem.findUnique({
@@ -407,6 +439,9 @@ export class ProblemsService {
       },
     });
     if (!problem) throw new NotFoundException('Problem not found');
+    if (problem.status !== ProblemStatus.DRAFT && problem.status !== ProblemStatus.REJECTED) {
+      throw new ConflictException(`Only DRAFT or REJECTED problems can be verified (current: ${problem.status})`);
+    }
 
     if (!isLanguageAllowed(dto.language, problem.allowedLanguages)) {
       throw new BadRequestException(
@@ -429,6 +464,7 @@ export class ProblemsService {
       visibility: TestVisibility;
       verdict: 'AC' | 'WA' | 'TLE' | 'MLE' | 'RE' | 'CE' | 'SYSTEM_ERROR';
       timeMs: number;
+      memoryKb: number;
       stderr?: string;
     }> = [];
 
@@ -456,6 +492,7 @@ export class ProblemsService {
         visibility: tc.visibility,
         verdict,
         timeMs: exec.timeMs,
+        memoryKb: exec.memoryKb,
         stderr: exec.stderr || undefined,
       });
 
@@ -564,10 +601,15 @@ export class ProblemsService {
   }
 
   private async validateReadyForPublish(problemId: string, scoringType: ScoringType) {
-    const [sampleCount, hiddenCount] = await Promise.all([
+    const [problem, sampleCount, hiddenCount] = await Promise.all([
+      this.db.problem.findUnique({ where: { id: problemId }, select: { referenceSolution: true, isVerified: true } }),
       this.db.testCase.count({ where: { problemId, visibility: TestVisibility.SAMPLE } }),
       this.db.testCase.count({ where: { problemId, visibility: TestVisibility.HIDDEN } }),
     ]);
+
+    if (!problem?.referenceSolution || !problem.isVerified) {
+      throw new BadRequestException('Cần lưu lời giải chuẩn và vượt qua toàn bộ Test Case trước khi gửi duyệt.');
+    }
 
     if (sampleCount < 1) {
       throw new BadRequestException('At least one sample test case is required');

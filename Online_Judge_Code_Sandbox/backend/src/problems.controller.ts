@@ -147,6 +147,12 @@ export class AdminProblemsController {
     return this.service.verifySolution(id, dto);
   }
 
+  @Put(':id/reference-solution')
+  @Roles(Role.PS, Role.TA, Role.SA)
+  saveReferenceSolution(@Param('id', ParseUUIDPipe) id: string, @Body() dto: VerifySolutionDto) {
+    return this.service.saveReferenceSolution(id, dto);
+  }
+
   @Post(':id/submit-review')
   @Roles(Role.PS, Role.TA, Role.SA)
   submitForReview(@Param('id', ParseUUIDPipe) id: string) {
