@@ -15,9 +15,26 @@ export interface AdminProblemDetailResponse {
   status: AdminProblemListItem["status"]; statement: string; inputDescription: string;
   outputDescription: string; constraints: string;
   isVerified: boolean;
+  referenceSolution: string | null; referenceLanguage: Language | null;
   author: { id: string; fullName: string; email: string } | null;
   testCases: { id: string; input: string; output: string; explanation: string | null; visibility: "SAMPLE" | "HIDDEN"; orderIndex: number; subtaskId: string | null }[];
   subtasks: { id: string; name: string; constraintsNote: string; maxScore: number; orderIndex: number }[];
+}
+
+export interface SolutionVerificationResponse {
+  problemId: string;
+  verified: boolean;
+  passedCount: number;
+  totalTests: number;
+  sandboxMode: "docker" | "local";
+  results: {
+    testCaseId: string;
+    visibility: "SAMPLE" | "HIDDEN";
+    verdict: "AC" | "WA" | "TLE" | "MLE" | "RE" | "CE" | "SYSTEM_ERROR";
+    timeMs: number;
+    memoryKb: number;
+    stderr?: string;
+  }[];
 }
 
 export const problemsApi = {
@@ -79,6 +96,32 @@ export const problemsApi = {
       ctx,
     }),
 
+  createTestCase: (problemId: string, payload: {
+    input: string; output: string; explanation?: string; visibility: "SAMPLE" | "HIDDEN";
+    subtaskId?: string; orderIndex?: number;
+  }, ctx?: RequestContext) =>
+    apiFetch<AdminProblemDetailResponse["testCases"][number]>(`/api/v1/admin/problems/${problemId}/test-cases`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+      ctx,
+    }),
+
+  updateTestCase: (problemId: string, testCaseId: string, payload: {
+    input: string; output: string; explanation?: string; visibility: "SAMPLE" | "HIDDEN";
+    subtaskId?: string | null;
+  }, ctx?: RequestContext) =>
+    apiFetch<AdminProblemDetailResponse["testCases"][number]>(`/api/v1/admin/problems/${problemId}/test-cases/${testCaseId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+      ctx,
+    }),
+
+  deleteTestCase: (problemId: string, testCaseId: string, ctx?: RequestContext) =>
+    apiFetch<{ deleted: true; id: string }>(`/api/v1/admin/problems/${problemId}/test-cases/${testCaseId}`, {
+      method: "DELETE",
+      ctx,
+    }),
+
   submitForReview: (id: string, ctx?: RequestContext) =>
     apiFetch<{ status: "IN_REVIEW" }>(`/api/v1/admin/problems/${id}/submit-review`, { method: "POST", ctx }),
 
@@ -87,11 +130,21 @@ export const problemsApi = {
     payload: { language: Language; sourceCode: string },
     ctx?: RequestContext,
   ) =>
-    apiFetch<{ jobId: string }>(`/api/v1/admin/problems/${problemId}/verify-solution`, {
+    apiFetch<SolutionVerificationResponse>(`/api/v1/admin/problems/${problemId}/verify-solution`, {
       method: "POST",
       body: JSON.stringify(payload),
       ctx,
     }),
+
+  saveReferenceSolution: (
+    problemId: string,
+    payload: { language: Language; sourceCode: string },
+    ctx?: RequestContext,
+  ) =>
+    apiFetch<{ id: string; referenceSolution: string; referenceLanguage: Language; isVerified: false }>(
+      `/api/v1/admin/problems/${problemId}/reference-solution`,
+      { method: "PUT", body: JSON.stringify(payload), ctx },
+    ),
 
   publish: (problemId: string, ctx?: RequestContext) =>
     apiFetch<Problem>(`/api/v1/admin/problems/${problemId}/publish`, {
