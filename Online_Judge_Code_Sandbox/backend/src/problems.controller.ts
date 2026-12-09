@@ -71,6 +71,12 @@ export class AdminProblemsController {
     return this.service.create(dto, user);
   }
 
+  @Delete(':id')
+  @Roles(Role.PS, Role.TA, Role.SA)
+  deleteDraft(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.service.deleteDraft(id, user);
+  }
+
   @Get(':id')
   @Roles(Role.PS, Role.PR, Role.TA, Role.SA)
   getDraft(@Param('id', ParseUUIDPipe) id: string) {

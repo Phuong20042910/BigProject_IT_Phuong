@@ -1,3 +1,5 @@
+/// <reference types="node" />
+
 import {
   PrismaClient,
   ProblemDifficulty,
@@ -12,6 +14,21 @@ import { hashPassword } from '../src/common/crypto.util.ts';
 const prisma = new PrismaClient();
 
 async function main() {
+  const programmingLanguages = [
+    { languageCode: 'cpp20', languageName: 'C++', fileExtension: '.cpp', version: '20 (GCC 12)', timeMultiplier: 1, memoryBonusMb: 0, technicalNote: 'Chuẩn tham chiếu gốc (C++ ×1.0)' },
+    { languageCode: 'go122', languageName: 'Go', fileExtension: '.go', version: '1.22', timeMultiplier: 1.5, memoryBonusMb: 64, technicalNote: 'Bù chi phí Goroutine scheduler và GC' },
+    { languageCode: 'java17', languageName: 'Java', fileExtension: '.java', version: '17 (OpenJDK)', timeMultiplier: 2, memoryBonusMb: 128, technicalNote: 'Bù thời gian khởi tạo JVM và JIT (Java ×2.0)' },
+    { languageCode: 'node20', languageName: 'Node.js', fileExtension: '.js', version: '20 (V8)', timeMultiplier: 2.5, memoryBonusMb: 128, technicalNote: 'Bù biên dịch động V8 JIT' },
+    { languageCode: 'python311', languageName: 'Python', fileExtension: '.py', version: '3.11', timeMultiplier: 3, memoryBonusMb: 64, technicalNote: 'Bù vòng lặp thông dịch CPython (Python ×3.0)' },
+  ];
+  for (const language of programmingLanguages) {
+    await prisma.programmingLanguage.upsert({
+      where: { languageCode: language.languageCode },
+      update: { ...language, isActive: true },
+      create: { ...language, isActive: true },
+    });
+  }
+
   // 1. Seed Tenants
   const hust = await prisma.tenant.upsert({
     where: { slug: 'hust' },

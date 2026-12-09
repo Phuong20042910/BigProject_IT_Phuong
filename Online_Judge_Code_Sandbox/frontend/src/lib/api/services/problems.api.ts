@@ -10,7 +10,7 @@ interface PublicProblemResponse extends Omit<ProblemDetailData, "author" | "inpu
 
 export interface AdminProblemDetailResponse {
   id: string; slug: string; title: string; difficulty: Problem["difficulty"];
-  tags: string[]; timeLimitMs: number; memoryLimitMb: number; allowedLanguages: string[];
+  tags: string[]; timeLimitMs: number; memoryLimitMb: number; allowedLanguages: Language[];
   scoringType: Problem["scoringType"]; visibility: Problem["visibility"];
   status: AdminProblemListItem["status"]; statement: string; inputDescription: string;
   outputDescription: string; constraints: string;
@@ -47,11 +47,14 @@ export const problemsApi = {
       constraints: "Chưa nhập ràng buộc.",
       timeLimitMs: 1000,
       memoryLimitMb: 256,
-      allowedLanguages: ["cpp20", "python311"],
+      allowedLanguages: [],
       tags: [],
     }),
     ctx,
   }),
+
+  deleteDraft: (id: string, ctx?: RequestContext) =>
+    apiFetch<{ id: string; deleted: true }>(`/api/v1/admin/problems/${id}`, { method: "DELETE", ctx }),
 
   async getById(id: string, ctx?: RequestContext, signal?: AbortSignal): Promise<ProblemDetailData> {
     const problem = await apiFetch<PublicProblemResponse>(`/api/v1/problems/${id}`, { ctx, signal });

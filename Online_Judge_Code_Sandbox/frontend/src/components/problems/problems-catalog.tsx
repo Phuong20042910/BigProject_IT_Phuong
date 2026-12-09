@@ -106,7 +106,7 @@ export function ProblemsCatalog() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="Tìm tên, slug hoặc chủ đề..."
-                className="input pl-10"
+                className="input input-search"
               />
             </div>
             <div className="flex items-center gap-2">

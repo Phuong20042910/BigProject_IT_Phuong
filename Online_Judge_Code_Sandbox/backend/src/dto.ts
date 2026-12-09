@@ -113,7 +113,6 @@ export class CreateProblemDto {
   memoryLimitMb!: number;
 
   @IsArray()
-  @ArrayNotEmpty()
   @ArrayUnique()
   @IsIn(ALLOWED_LANGUAGES, { each: true })
   allowedLanguages!: string[];

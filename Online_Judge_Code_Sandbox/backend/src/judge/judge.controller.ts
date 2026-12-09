@@ -17,6 +17,7 @@ import type { AuthenticatedRequest, AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma.service';
 import { RunCodeDto } from './judge.dto';
 import { isLanguageAllowed, outputsMatch } from './judge.types';
+import { getLanguageAdjustedLimits } from './language-limits';
 import { SandboxService } from './sandbox.service';
 
 const DRY_RUN_WINDOW_MS = 60_000;
@@ -73,6 +74,13 @@ export class JudgeController {
       );
     }
 
+    const limits = await getLanguageAdjustedLimits(
+      this.db,
+      dto.language,
+      problem.timeLimitMs,
+      problem.memoryLimitMb,
+    );
+
     let stdin = dto.customInput;
     let expectedOutput: string | undefined;
 
@@ -87,8 +95,7 @@ export class JudgeController {
       language: dto.language,
       sourceCode: dto.sourceCode,
       stdin,
-      timeLimitMs: problem.timeLimitMs,
-      memoryLimitMb: problem.memoryLimitMb,
+      ...limits,
     });
 
     const matched =

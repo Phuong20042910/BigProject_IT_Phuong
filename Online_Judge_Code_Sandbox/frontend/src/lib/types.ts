@@ -68,6 +68,7 @@ export interface Problem {
   acceptanceRate: number; // %
   timeLimitMs: number;
   memoryLimitMb: number;
+  allowedLanguages?: Language[];
   scoringType: ScoringType;
   visibility: ProblemVisibility;
   status: ProblemStatus;

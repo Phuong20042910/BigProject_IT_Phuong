@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -30,10 +30,12 @@ import { Callout, Table } from "@/components/ui/misc";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { problemsApi } from "@/lib/api/services/problems.api";
+import { languagesApi, type ProgrammingLanguageOption } from "@/lib/api/services/languages.api";
+import { ProblemEditorToolbar } from "@/components/problems/problem-editor-toolbar";
+import { ProblemMarkdown } from "@/components/problems/problem-markdown";
 import {
   CHECKER_OPTIONS,
   type CheckerKind,
-  LANGUAGE_MULTIPLIERS,
   OFFICIAL_TOPIC_TAGS,
   TESTLIB_CHECKER_PREVIEW,
   VISIBILITY_META,
@@ -41,7 +43,6 @@ import {
 import {
   type Difficulty,
   type Language,
-  LANGUAGES,
   type Problem,
   type ProblemStatus,
   type ProblemVisibility,
@@ -72,17 +73,16 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
   const [inputSpec, setInputSpec] = useState(problem.inputSpec);
   const [outputSpec, setOutputSpec] = useState(problem.outputSpec);
   const [constraints, setConstraints] = useState(problem.constraints);
+  const statementRef = useRef<HTMLTextAreaElement>(null);
+  const constraintsRef = useRef<HTMLInputElement>(null);
 
   // Bước 2: Giới hạn & Subtask
   const [timeLimitMs, setTimeLimitMs] = useState(problem.timeLimitMs);
   const [memoryLimitMb, setMemoryLimitMb] = useState(problem.memoryLimitMb);
-  const [allowedLangs, setAllowedLangs] = useState<Language[]>([
-    "cpp20",
-    "java17",
-    "python311",
-    "go122",
-    "node20",
-  ]);
+  const [languageOptions, setLanguageOptions] = useState<ProgrammingLanguageOption[]>([]);
+  const [languageLoading, setLanguageLoading] = useState(true);
+  const [languageError, setLanguageError] = useState<string | null>(null);
+  const [allowedLangs, setAllowedLangs] = useState<Language[]>(problem.allowedLanguages ?? []);
   const [scoringType, setScoringType] = useState<ScoringType>(problem.scoringType);
   const [subtasks, setSubtasks] = useState<Subtask[]>(problem.subtasks ?? []);
 
@@ -93,6 +93,26 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
   // Bước 4: Special Judge (Checker)
   const [checkerKind, setCheckerKind] = useState<CheckerKind>("IGNORE_WS");
   const [checkerCode, setCheckerCode] = useState(TESTLIB_CHECKER_PREVIEW);
+
+  const loadLanguageOptions = useCallback(async () => {
+    setLanguageLoading(true);
+    setLanguageError(null);
+    try {
+      const loaded = await languagesApi.listActive();
+      setLanguageOptions(loaded);
+      setAllowedLangs((current) => {
+        const available = loaded.map((language) => language.languageCode);
+        const selected = current.filter((code) => available.includes(code));
+        return selected.length > 0 ? selected : available;
+      });
+    } catch (error) {
+      setLanguageError(error instanceof Error ? error.message : "Không thể tải danh sách ngôn ngữ từ database.");
+    } finally {
+      setLanguageLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadLanguageOptions(); }, [loadLanguageOptions]);
 
   // Bước 5: Benchmark & Gửi duyệt
   const [benchmarkDone] = useState(isVerified);
@@ -156,6 +176,11 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
   }
 
   async function handleSaveDraft() {
+    if (allowedLangs.length === 0) {
+      toast({ title: "Chưa chọn ngôn ngữ", description: "Hãy bật ít nhất một ngôn ngữ đang hoạt động trong database.", tone: "warning" });
+      setStep("limits");
+      return;
+    }
     setSaving(true);
     try {
       await problemsApi.saveDraft(problem.id, {
@@ -217,7 +242,7 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
             size="sm"
             variant="secondary"
             onClick={() => void handleSaveDraft()}
-            disabled={saving}
+            disabled={saving || languageLoading || languageOptions.length === 0}
           >
             <Save className="size-3.5" />
             Lưu nháp
@@ -417,7 +442,7 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
                       Soạn thảo Markdown
                     </span>
                     <span className="font-mono text-[11px] text-subtle">
-                      Hỗ trợ **đậm**, `code`, công thức Unicode
+                      Định dạng văn bản, code, số mũ và ký hiệu toán học
                     </span>
                   </div>
 
@@ -431,7 +456,9 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
                       className="input font-mono text-xs leading-relaxed"
                       value={statement}
                       onChange={(e) => setStatement(e.target.value)}
+                      ref={statementRef}
                     />
+                    <ProblemEditorToolbar editorRef={statementRef} value={statement} onChange={setStatement} />
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -470,7 +497,11 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
                       className="input font-mono text-xs"
                       value={constraints}
                       onChange={(e) => setConstraints(e.target.value)}
+                      ref={constraintsRef}
                     />
+                    <div className="mt-2">
+                      <ProblemEditorToolbar editorRef={constraintsRef} value={constraints} onChange={setConstraints} compact />
+                    </div>
                   </div>
                 </div>
 
@@ -498,7 +529,7 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
                       </div>
                     </div>
 
-                    <FormattedMarkdownText text={statement} />
+                    <ProblemMarkdown text={statement} className="space-y-2 text-sm leading-relaxed text-fg/90" />
 
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div className="rounded-lg border border-line bg-card p-3">
@@ -512,7 +543,8 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
                     </div>
 
                     <div className="rounded-lg border border-line bg-bg px-3 py-2 font-mono text-xs text-info">
-                      Ràng buộc: {constraints}
+                      <span>Ràng buộc:</span>
+                      <ProblemMarkdown text={constraints} className="mt-1" />
                     </div>
 
                     {problem.samples[0] && (
@@ -600,10 +632,10 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
                       Ngôn ngữ được phép nộp & Hệ số nhân thời gian (Language Multipliers)
                     </div>
                     <p className="text-xs text-muted">
-                      Đảm bảo công bằng cho Java / Python bằng công thức nhân tự động: C++ ×1.0, Java ×2.0, Python ×3.0
+                      Danh sách runtime, hệ số thời gian và ghi chú được tải từ ProgrammingLanguages trong database.
                     </p>
                   </div>
-                  <Badge tone="primary">{allowedLangs.length} / {LANGUAGES.length} ngôn ngữ bật</Badge>
+                  <Badge tone="primary">{allowedLangs.length} / {languageOptions.length} ngôn ngữ bật</Badge>
                 </div>
 
                 <Table>
@@ -618,42 +650,46 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
                     </tr>
                   </thead>
                   <tbody>
-                    {LANGUAGE_MULTIPLIERS.map((lm) => {
-                      const enabled = allowedLangs.includes(lm.id);
-                      const effectiveSec = ((timeLimitMs * lm.timeMultiplier) / 1000).toFixed(2);
+                    {languageLoading ? (
+                      <tr><td colSpan={6} className="py-6 text-center text-sm text-muted">Đang tải ngôn ngữ từ database…</td></tr>
+                    ) : languageError ? (
+                      <tr><td colSpan={6} className="py-4 text-center text-sm text-danger">
+                        <div className="flex flex-wrap items-center justify-center gap-3">
+                          <span>{languageError}</span>
+                          <Button size="sm" variant="secondary" onClick={() => void loadLanguageOptions()}>Tải lại</Button>
+                        </div>
+                      </td></tr>
+                    ) : languageOptions.length === 0 ? (
+                      <tr><td colSpan={6} className="py-6 text-center text-sm text-muted">Database chưa có ngôn ngữ nào đang hoạt động.</td></tr>
+                    ) : languageOptions.map((language) => {
+                      const enabled = allowedLangs.includes(language.languageCode);
+                      const effectiveSec = ((timeLimitMs * language.timeMultiplier) / 1000).toFixed(2);
                       return (
-                        <tr key={lm.id} className={cn(!enabled && "opacity-45")}>
+                        <tr key={language.languageCode} className={cn(!enabled && "opacity-45")}>
                           <td>
                             <input
                               type="checkbox"
                               checked={enabled}
-                              onChange={() => toggleLang(lm.id)}
+                              onChange={() => toggleLang(language.languageCode)}
                               className="size-4 accent-primary"
-                              aria-label={`Bật ${lm.label}`}
+                              aria-label={`Bật ${language.languageName} ${language.version}`}
                             />
                           </td>
-                          <td className="font-medium text-fg">{lm.label}</td>
+                          <td className="font-medium text-fg">
+                            {language.languageName} {language.version}
+                            <span className="ml-2 font-mono text-[10px] text-subtle">{language.fileExtension}</span>
+                          </td>
                           <td>
                             <Badge
-                              tone={
-                                lm.timeMultiplier === 1
-                                  ? "primary"
-                                  : lm.timeMultiplier >= 2
-                                    ? "warning"
-                                    : "info"
-                              }
+                              tone={language.timeMultiplier === 1 ? "primary" : language.timeMultiplier >= 2 ? "warning" : "info"}
                               className="font-mono"
                             >
-                              ×{lm.timeMultiplier.toFixed(1)}
+                              ×{language.timeMultiplier.toFixed(1)}
                             </Badge>
                           </td>
-                          <td className="font-mono text-xs font-semibold text-fg">
-                            {effectiveSec}s
-                          </td>
-                          <td className="font-mono text-xs text-muted">
-                            {memoryLimitMb + lm.memoryBonusMb} MB
-                          </td>
-                          <td className="text-xs text-muted">{lm.reason}</td>
+                          <td className="font-mono text-xs font-semibold text-fg">{effectiveSec}s</td>
+                          <td className="font-mono text-xs text-muted">{memoryLimitMb + language.memoryBonusMb} MB</td>
+                          <td className="text-xs text-muted">{language.technicalNote}</td>
                         </tr>
                       );
                     })}
@@ -1093,34 +1129,5 @@ export function ProblemEditor({ problem, initialTestCases = [], isVerified = fal
         </CardBody>
       </Card>
     </div>
-  );
-}
-
-/** Hiển thị đoạn văn Markdown tối giản (**bold** và `code`) an toàn không dùng innerHTML */
-function FormattedMarkdownText({ text }: { text: string }) {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return (
-    <p className="text-sm leading-relaxed text-fg/90">
-      {tokens.map((part, idx) => {
-        if (part.startsWith("**") && part.endsWith("**")) {
-          return (
-            <strong key={idx} className="font-semibold text-fg">
-              {part.slice(2, -2)}
-            </strong>
-          );
-        }
-        if (part.startsWith("`") && part.endsWith("`")) {
-          return (
-            <code
-              key={idx}
-              className="rounded border border-line bg-bg px-1.5 py-0.5 font-mono text-xs text-primary"
-            >
-              {part.slice(1, -1)}
-            </code>
-          );
-        }
-        return <span key={idx}>{part}</span>;
-      })}
-    </p>
   );
 }
