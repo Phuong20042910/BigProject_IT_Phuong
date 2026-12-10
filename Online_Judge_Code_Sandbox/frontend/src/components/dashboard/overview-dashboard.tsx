@@ -13,13 +13,13 @@ import {
   Radar,
   Server,
   ShieldAlert,
+  Sparkles,
   Trophy,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
 import { problemsApi } from "@/lib/api/services/problems.api";
 import type { AdminProblemListItem, Role } from "@/lib/types";
 import { Card, StatCard } from "@/components/ui/card";
-import { PageHeader } from "@/components/ui/misc";
 
 interface OverviewMetric {
   label: string;
@@ -119,11 +119,24 @@ export function OverviewDashboard() {
 
   return (
     <div className="space-y-7">
-      <PageHeader
-        eyebrow={copy.eyebrow}
-        title={`Xin chào, ${userName}`}
-        description={`${copy.description} Tổ chức hiện tại: ${tenant.name}.`}
-      />
+      <section className="relative isolate overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-[#123d32] via-[#122c26] to-[#17233a] px-6 py-7 shadow-[0_20px_70px_rgba(8,30,24,0.22)] sm:px-8 sm:py-9">
+        <div className="pointer-events-none absolute -top-28 right-[-2rem] -z-10 size-80 rounded-full bg-primary/20 blur-[90px]" />
+        <div className="pointer-events-none absolute -right-10 -bottom-36 -z-10 size-80 rounded-full bg-sky-500/10 blur-[90px]" />
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div className="max-w-3xl">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/10 px-3 py-1 text-[10px] font-semibold tracking-[0.14em] text-primary uppercase">
+              <Sparkles className="size-3.5" /> {copy.eyebrow}
+            </div>
+            <h1 className="text-3xl leading-tight font-bold tracking-tight text-fg sm:text-4xl">Xin chào, {userName}</h1>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-fg/70 sm:text-base">{copy.description}</p>
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-black/10 px-4 py-3 backdrop-blur-sm">
+            <div className="text-[10px] font-medium tracking-wider text-fg/50 uppercase">Không gian hiện tại</div>
+            <div className="mt-1 text-sm font-semibold text-fg">{tenant.name}</div>
+            <div className="mt-0.5 text-xs text-fg/60">{tenant.shortName}</div>
+          </div>
+        </div>
+      </section>
 
       {metricsError ? (
         <Card className="p-5">
@@ -154,9 +167,9 @@ export function OverviewDashboard() {
             const Icon = action.icon;
             return (
               <Link key={action.href} href={action.href} className="group block">
-                <Card className="h-full p-5 transition-colors group-hover:border-primary/40 group-hover:bg-card/90">
+                <Card className="h-full border-line/80 bg-gradient-to-br from-card to-card/70 p-5 transition duration-300 group-hover:-translate-y-0.5 group-hover:border-primary/40 group-hover:shadow-[0_14px_40px_rgba(20,168,130,0.08)]">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary"><Icon className="size-5" /></div>
+                    <div className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/20 to-info/10 text-primary ring-1 ring-primary/10"><Icon className="size-5" /></div>
                     <ArrowRight className="mt-1 size-4 text-subtle transition-transform group-hover:translate-x-1 group-hover:text-primary" />
                   </div>
                   <h3 className="mt-4 text-sm font-semibold text-fg">{action.title}</h3>
