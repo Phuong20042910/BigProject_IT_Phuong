@@ -39,6 +39,7 @@ model Tenant {
 
   members            TenantMember[]
   problems           Problem[]
+  contests           Contest[]
   visibilityRequests ProblemVisibilityRequest[]
   refreshTokens      RefreshToken[]
 }
@@ -374,6 +375,7 @@ enum ContestParticipantStatus {
 
 model Contest {
   id                    String               @id @default(uuid())
+  tenantId              String?
   createdBy             String
   title                 String
   description           String?
@@ -381,16 +383,21 @@ model Contest {
   endTime               DateTime
   registrationStartTime DateTime?
   registrationEndTime   DateTime?
+  freezeMinutes         Int                  @default(0)
+  proctoring            Boolean              @default(false)
+  codePlayback          Boolean              @default(false)
   scoringMode           ContestScoringMode
   status                ContestStatus        @default(DRAFT)
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
+  tenant                Tenant?              @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   creator               User                 @relation("ContestCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   problems              ContestProblem[]
   participants          ContestParticipant[]
   scores                ContestScore[]
 
   @@index([status, startTime])
+  @@index([tenantId, status, startTime])
   @@map("Contests")
 }
 

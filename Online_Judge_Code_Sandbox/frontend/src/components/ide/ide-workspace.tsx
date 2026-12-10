@@ -14,7 +14,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { STARTER_CODE } from "@/lib/mock/problems";
+import { CODE_TEMPLATES } from "@/lib/code-templates";
 import {
   LANGUAGES,
   VERDICT_LABEL,
@@ -76,7 +76,7 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
   const [notes, setNotes] = useState<string>("");
 
   const [language, setLanguage] = useState<Language>("python311");
-  const [code, setCode] = useState<string>(() => STARTER_CODE.python311 ?? "");
+  const [code, setCode] = useState<string>(() => CODE_TEMPLATES.python311);
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [simulatedVerdict, setSimulatedVerdict] = useState<Verdict>("AC");
 
@@ -95,7 +95,7 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
 
   const getDraftKey = useCallback(
     (lang: Language) =>
-      `cj.draft:${tenant.slug}:${contest?.id ?? "practice"}:${problem.id}:${lang}`,
+      `cj.draft:v2:${tenant.slug}:${contest?.id ?? "practice"}:${problem.id}:${lang}`,
     [tenant.slug, contest?.id, problem.id],
   );
 
@@ -159,11 +159,11 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
   const handleLanguageChange = (nextLang: Language) => {
     setLanguage(nextLang);
     const saved = localStorage.getItem(getDraftKey(nextLang));
-    setCode(saved ?? (STARTER_CODE[nextLang] ?? ""));
+    setCode(saved ?? CODE_TEMPLATES[nextLang]);
   };
 
   const handleResetCode = () => {
-    const starter = STARTER_CODE[language] ?? "";
+    const starter = CODE_TEMPLATES[language];
     setCode(starter);
     localStorage.removeItem(getDraftKey(language));
     setDraftSavedAt(null);

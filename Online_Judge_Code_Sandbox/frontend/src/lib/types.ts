@@ -22,6 +22,7 @@ export type ContestStatus =
   | "RUNNING"
   | "FROZEN"
   | "ENDED"
+  | "CANCELLED"
   | "SYSTEM_REJUDGE"
   | "FINALIZED";
 
@@ -217,6 +218,7 @@ export const CONTEST_LIFECYCLE: ContestStatus[] = [
   "RUNNING",
   "FROZEN",
   "ENDED",
+  "CANCELLED",
   "SYSTEM_REJUDGE",
   "FINALIZED",
 ];
