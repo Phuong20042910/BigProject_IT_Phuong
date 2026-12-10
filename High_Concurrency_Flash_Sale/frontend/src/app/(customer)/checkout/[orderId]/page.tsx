@@ -20,13 +20,8 @@ import {
 import { useFlash } from "@/context/flash-context";
 import { PaymentMethod } from "@/lib/types";
 import { cn, formatCountdownMMSS, formatVND } from "@/lib/utils";
-<<<<<<< HEAD
-import { quoteVoucher } from "@/features/vouchers/demo-vouchers";
+import { quoteCheckoutVoucher } from "@/features/vouchers/demo-vouchers";
 import { OrderSummary } from "@/features/checkout/order-summary";
-=======
-import { quoteCheckoutVoucher } from "@/lib/demo-vouchers";
-import { OrderSummary } from "./order-summary";
->>>>>>> origin/main
 
 const PAYMENT_OPTIONS: {
   id: PaymentMethod;

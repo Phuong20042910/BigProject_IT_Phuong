@@ -5,6 +5,6 @@
    ========================================================= */
 
 export const APP_ENV = {
-  API_BASE_URL: process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "",
+  API_BASE_URL: (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001").replace(/\/$/, ""),
   IS_DEMO_MODE: process.env.NEXT_PUBLIC_DEMO_MODE !== "false",
 } as const;

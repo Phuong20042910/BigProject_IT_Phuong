@@ -15,6 +15,10 @@
   transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
 }
 
+.input.input-search {
+  padding-left: 2.75rem;
+}
+
 .input::placeholder {
   color: var(--subtle);
 }

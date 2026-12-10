@@ -1,42 +1,18 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Clock, Copy, Cpu, Layers, ShieldCheck, Terminal } from "lucide-react";
-import type { Problem } from "@/lib/types";
+import type { ProblemDetailData } from "@/lib/types";
 import { Badge, DifficultyBadge } from "@/components/ui/badge";
 import { Callout, Table } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
-
-/** Hiển thị inline markdown đơn giản (**in đậm**, `code`) */
-function renderStatementMarkdown(text: string) {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return tokens.map((part, idx) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return (
-        <strong key={idx} className="font-semibold text-fg">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    if (part.startsWith("`") && part.endsWith("`")) {
-      return (
-        <code
-          key={idx}
-          className="rounded border border-line bg-elevated px-1.5 py-0.5 font-mono text-xs text-primary"
-        >
-          {part.slice(1, -1)}
-        </code>
-      );
-    }
-    return <Fragment key={idx}>{part}</Fragment>;
-  });
-}
+import { ProblemMarkdown } from "@/components/problems/problem-markdown";
 
 export function ProblemStatementTab({
   problem,
   onUseCustomInput,
 }: {
-  problem: Problem;
+  problem: ProblemDetailData;
   onUseCustomInput: (sampleInput: string) => void;
 }) {
   const { toast } = useToast();
@@ -59,7 +35,7 @@ export function ProblemStatementTab({
     toast({ title: `Đã sao chép ${label}`, tone: "info" });
   };
 
-  const totalSubtaskPoints = problem.subtasks?.reduce((acc, s) => acc + s.points, 0) ?? 0;
+  const totalSubtaskPoints = problem.subtasks.reduce((acc, subtask) => acc + subtask.maxScore, 0);
 
   return (
     <div className="space-y-5 p-4 md:p-5">
@@ -107,7 +83,7 @@ export function ProblemStatementTab({
       {/* Nội dung đề bài */}
       <section className="space-y-2">
         <h2 className="text-xs font-semibold tracking-wider text-muted uppercase">Mô tả bài toán</h2>
-        <p className="text-sm leading-relaxed text-fg/95">{renderStatementMarkdown(problem.statement)}</p>
+        <ProblemMarkdown text={problem.statement} className="space-y-2 text-sm leading-relaxed text-fg/95" />
       </section>
 
       {/* Input / Output specs */}
@@ -126,12 +102,12 @@ export function ProblemStatementTab({
       <section className="space-y-1.5">
         <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">Ràng buộc (Constraints)</h3>
         <div className="rounded-lg border border-line bg-surface px-3.5 py-2.5 font-mono text-xs text-warning">
-          {problem.constraints}
+          <ProblemMarkdown text={problem.constraints} />
         </div>
       </section>
 
       {/* Bảng Subtask nếu là bài IOI có chia nhóm */}
-      {problem.subtasks && problem.subtasks.length > 0 && (
+          {problem.subtasks.length > 0 && (
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <h3 className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted uppercase">
@@ -144,19 +120,17 @@ export function ProblemStatementTab({
             <Table>
               <thead>
                 <tr>
-                  <th>Subtask</th>
+                  <th>Nhóm test</th>
                   <th>Ràng buộc bổ sung</th>
-                  <th>Phạm vi test</th>
                   <th className="text-right">Điểm số</th>
                 </tr>
               </thead>
               <tbody>
                 {problem.subtasks.map((st) => (
                   <tr key={st.id}>
-                    <td className="font-mono text-xs font-semibold text-accent">#{st.id}</td>
-                    <td className="font-mono text-xs text-fg">{st.constraint}</td>
-                    <td className="font-mono text-xs text-muted">{st.tests}</td>
-                    <td className="text-right font-mono text-xs font-semibold text-success">{st.points} đ</td>
+                    <td className="font-mono text-xs font-semibold text-accent">{st.name || `#${st.orderIndex + 1}`}</td>
+                    <td className="font-mono text-xs text-fg">{st.constraintsNote || "—"}</td>
+                    <td className="text-right font-mono text-xs font-semibold text-success">{st.maxScore} đ</td>
                   </tr>
                 ))}
               </tbody>

@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
+  AlertTriangle,
   Database,
   FileCheck2,
   FileClock,
@@ -11,9 +13,11 @@ import {
   FolderArchive,
   Globe,
   Lock,
+  MoreHorizontal,
   Plus,
   Shield,
   Sparkles,
+  Trash2,
   X,
 } from "lucide-react";
 import { RoleGuard } from "@/components/layout/role-guard";
@@ -29,10 +33,10 @@ import { Callout, PageHeader, Table } from "@/components/ui/misc";
 import { Segmented } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { VISIBILITY_META } from "@/lib/mock/authoring";
-import { PROBLEMS } from "@/lib/mock/problems";
+import { problemsApi } from "@/lib/api/services/problems.api";
 import type {
+  AdminProblemListItem,
   Difficulty,
-  Problem,
   ProblemStatus,
   ProblemVisibility,
   ScoringType,
@@ -61,11 +65,26 @@ export default function SetterDashboardPage() {
 }
 
 function SetterDashboardContent() {
+  const router = useRouter();
   const { toast } = useToast();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
-  const [customProblems, setCustomProblems] = useState<Problem[]>([]);
+  const [allProblems, setAllProblems] = useState<AdminProblemListItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [openActionsId, setOpenActionsId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AdminProblemListItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const seqRef = useRef(9);
+
+  useEffect(() => {
+    if (!pendingDelete || deletingId === pendingDelete.id) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPendingDelete(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [deletingId, pendingDelete]);
 
   // State modal tạo đề nhanh
   const [newTitle, setNewTitle] = useState("");
@@ -73,8 +92,20 @@ function SetterDashboardContent() {
   const [newScoring, setNewScoring] = useState<ScoringType>("IOI");
   const [newVisibility, setNewVisibility] = useState<ProblemVisibility>("CONTEST_ONLY");
 
-  const allProblems = [...customProblems, ...PROBLEMS];
-  const customIds = new Set(customProblems.map((p) => p.id));
+  async function loadProblems() {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      setAllProblems(await problemsApi.listAdmin());
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Không thể tải danh sách đề từ database.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void loadProblems(); }, []);
+
   const filtered =
     statusFilter === "ALL"
       ? allProblems
@@ -83,9 +114,9 @@ function SetterDashboardContent() {
   const draftCount = allProblems.filter((p) => p.status === "DRAFT").length;
   const reviewCount = allProblems.filter((p) => p.status === "IN_REVIEW").length;
   const approvedCount = allProblems.filter((p) => p.status === "APPROVED").length;
-  const totalHiddenTests = allProblems.reduce((sum, p) => sum + p.hiddenTestCount, 0);
+  const totalHiddenTests = allProblems.reduce((sum, p) => sum + p.testCases.filter((tc) => tc.visibility === "HIDDEN").length, 0);
 
-  function handleQuickCreate(e: React.FormEvent) {
+  async function handleQuickCreate(e: React.FormEvent) {
     e.preventDefault();
     const clean = newTitle.trim();
     if (!clean) {
@@ -97,38 +128,34 @@ function SetterDashboardContent() {
       return;
     }
 
-    const num = seqRef.current++;
-    const id = `P0${String(num).padStart(2, "0")}`;
-    const created: Problem = {
-      id,
-      slug: `custom-problem-${num}`,
-      title: clean,
-      difficulty: newDifficulty,
-      tags: ["Draft"],
-      acceptanceRate: 0,
-      timeLimitMs: 1000,
-      memoryLimitMb: 256,
-      scoringType: newScoring,
-      visibility: newVisibility,
-      status: "DRAFT",
-      author: "TS. Trần Minh",
-      statement: "Nhập nội dung đề bài tại đây...",
-      inputSpec: "Đặc tả dữ liệu vào...",
-      outputSpec: "Đặc tả dữ liệu ra...",
-      constraints: "1 ≤ N ≤ 10⁵",
-      samples: [{ input: "3\n1 2 3", output: "6" }],
-      hiddenTestCount: 0,
-    };
+    setCreating(true);
+    try {
+      const created = await problemsApi.createDraft({ title: clean, difficulty: newDifficulty, scoringType: newScoring, visibility: newVisibility });
+      setCreateOpen(false);
+      setNewTitle("");
+      router.push(`/setter/${created.id}`);
+    } catch (error) {
+      toast({ title: "Không thể tạo đề", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    } finally {
+      setCreating(false);
+    }
+  }
 
-    setCustomProblems((prev) => [created, ...prev]);
-    setStatusFilter("ALL");
-    setCreateOpen(false);
-    setNewTitle("");
-    toast({
-      title: `Đã tạo bản nháp đề bài ${id}`,
-      description: `"${created.title}" đã sẵn sàng để tải bộ test lên MinIO/S3 và chạy Benchmark.`,
-      tone: "success",
-    });
+  async function handleDeleteDraft() {
+    const problem = pendingDelete;
+    if (!problem || problem.status !== "DRAFT") return;
+
+    setDeletingId(problem.id);
+    try {
+      await problemsApi.deleteDraft(problem.id);
+      setAllProblems((current) => current.filter((item) => item.id !== problem.id));
+      setPendingDelete(null);
+      toast({ title: "Đã xóa bản nháp", description: `Đề “${problem.title}” đã được xóa.`, tone: "success" });
+    } catch (error) {
+      toast({ title: "Không thể xóa đề", description: error instanceof Error ? error.message : "Đã xảy ra lỗi khi xóa đề.", tone: "danger" });
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -136,18 +163,16 @@ function SetterDashboardContent() {
       <PageHeader
         eyebrow="Không gian Giảng viên Ra đề (Problem Setter)"
         title="Ngân hàng Soạn đề & Quản lý Test Case"
-        description="Quy trình ra đề chuẩn hóa 5 bước: Soạn Markdown → Thiết lập Subtask & Hệ số ngôn ngữ → Tải Test lên MinIO/S3 & Re-judge → Cấu hình Special Judge → Benchmark lời giải chuẩn trước khi gửi Hội đồng duyệt."
+        description="Danh sách đề, trạng thái và số lượng test case được lấy từ database."
         actions={
           <>
-            <Link href="/setter/P008">
-              <Button variant="secondary">
-                <FilePenLine className="size-4" />
-                Tiếp tục nháp P008
-              </Button>
-            </Link>
+            <Button variant="secondary" onClick={() => void loadProblems()} disabled={loading}>
+              <Database className="size-4" />
+              Tải lại dữ liệu
+            </Button>
             <Button variant="primary" onClick={() => setCreateOpen(true)}>
               <Plus className="size-4" />
-              ＋ Tạo đề mới
+              Tạo đề mới
             </Button>
           </>
         }
@@ -177,9 +202,9 @@ function SetterDashboardContent() {
           tone="success"
         />
         <StatCard
-          label="Tổng số Test ẩn trên S3"
+          label="Tổng số Test ẩn trong database"
           value={totalHiddenTests}
-          hint="Lưu trữ bất biến kèm mã băm SHA-256"
+          hint="Tổng hợp từ các TestCase của đề bài"
           icon={<Database />}
           tone="info"
         />
@@ -195,6 +220,7 @@ function SetterDashboardContent() {
             { value: "DRAFT", label: `DRAFT (${draftCount})` },
             { value: "IN_REVIEW", label: `IN_REVIEW (${reviewCount})` },
             { value: "APPROVED", label: `APPROVED (${approvedCount})` },
+            { value: "PUBLISHED", label: `PUBLISHED (${allProblems.filter((p) => p.status === "PUBLISHED").length})` },
           ]}
         />
         <div className="flex items-center gap-1.5 text-xs text-muted">
@@ -208,7 +234,7 @@ function SetterDashboardContent() {
         <Table>
           <thead>
             <tr>
-              <th className="w-20">Mã bài</th>
+              <th className="w-20">ID</th>
               <th>Tiêu đề & Tác giả</th>
               <th>Trạng thái</th>
               <th>Phạm vi hiển thị (Visibility)</th>
@@ -218,15 +244,14 @@ function SetterDashboardContent() {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((p) => {
-              const isLocal = customIds.has(p.id);
+            {loading ? <tr><td colSpan={7} className="py-8 text-center text-muted">Đang tải danh sách đề…</td></tr> : loadError ? <tr><td colSpan={7} className="py-8 text-center text-danger">{loadError}</td></tr> : filtered.length === 0 ? <tr><td colSpan={7} className="py-8 text-center text-muted">Chưa có đề bài nào trong database.</td></tr> : filtered.map((p) => {
               const VisIcon = VISIBILITY_ICON[p.visibility];
-              const editorHref = isLocal ? "/setter/P008" : `/setter/${p.id}`;
+              const editorHref = `/setter/${p.id}`;
 
               return (
                 <tr key={p.id} className="transition-colors hover:bg-surface/60">
                   <td className="font-mono text-xs font-semibold text-primary">
-                    {p.id}
+                    {p.id.slice(0, 8)}
                   </td>
                   <td>
                     <Link
@@ -237,13 +262,12 @@ function SetterDashboardContent() {
                     </Link>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5">
                       <DifficultyBadge difficulty={p.difficulty} />
-                      <span className="text-xs text-muted">· {p.author}</span>
+                      <span className="text-xs text-muted">· {p.author?.fullName ?? "Chưa có tác giả"}</span>
                       {p.tags.map((t) => (
                         <Badge key={t} tone="neutral" className="text-[10px]">
                           {t}
                         </Badge>
                       ))}
-                      {isLocal && <Badge tone="accent">Vừa tạo</Badge>}
                     </div>
                   </td>
                   <td>
@@ -265,20 +289,53 @@ function SetterDashboardContent() {
                   </td>
                   <td>
                     <div className="font-mono text-xs text-fg">
-                      {p.hiddenTestCount} test ẩn · {p.samples.length} mẫu
+                      {p.testCases.filter((tc) => tc.visibility === "HIDDEN").length} test ẩn · {p.testCases.filter((tc) => tc.visibility === "SAMPLE").length} mẫu
                     </div>
                     <div className="font-mono text-[11px] text-muted">
                       TL {(p.timeLimitMs / 1000).toFixed(1)}s · ML {p.memoryLimitMb} MB
                     </div>
                   </td>
-                  <td className="text-right">
-                    <Link href={editorHref}>
-                      <Button size="sm" variant="secondary">
-                        <FilePenLine className="size-3.5" />
-                        Soạn sửa
-                        <ArrowRight className="size-3.5" />
-                      </Button>
-                    </Link>
+                  <td>
+                    <div className="flex justify-end gap-2">
+                      <Link href={editorHref}>
+                        <Button size="sm" variant="secondary">
+                          <FilePenLine className="size-3.5" />
+                          Soạn sửa
+                          <ArrowRight className="size-3.5" />
+                        </Button>
+                      </Link>
+                      {p.status === "DRAFT" && (
+                        <div className="relative">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => setOpenActionsId((current) => current === p.id ? null : p.id)}
+                            aria-label={`Thao tác khác cho ${p.title}`}
+                            aria-haspopup="menu"
+                            aria-expanded={openActionsId === p.id}
+                            disabled={deletingId === p.id}
+                          >
+                            <MoreHorizontal className="size-4" />
+                          </Button>
+                          {openActionsId === p.id && (
+                            <div role="menu" className="absolute right-0 z-20 mt-1 min-w-40 rounded-xl border border-line bg-card p-1.5 shadow-xl">
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenActionsId(null);
+                                  setPendingDelete(p);
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium text-danger transition-colors hover:bg-danger/10 focus-visible:bg-danger/10 focus-visible:outline-none"
+                              >
+                                <Trash2 className="size-3.5" />
+                                Xóa bản nháp
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </td>
                 </tr>
               );
@@ -374,23 +431,56 @@ function SetterDashboardContent() {
               </div>
 
               <div className="flex items-center justify-between border-t border-line pt-3">
-                <Link
-                  href="/setter/P008"
-                  className="text-xs font-medium text-primary hover:underline"
-                >
-                  Hoặc mở ngay trình soạn 5 bước (P008) →
-                </Link>
+                <span className="text-xs text-muted">Đề mới sẽ được tạo trực tiếp trong database.</span>
                 <div className="flex items-center gap-2">
                   <Button variant="ghost" onClick={() => setCreateOpen(false)}>
                     Hủy
                   </Button>
-                  <Button type="submit" variant="primary">
-                    Tạo bản nháp
+                  <Button type="submit" variant="primary" disabled={creating}>
+                    {creating ? "Đang lưu…" : "Tạo bản nháp"}
                   </Button>
                 </div>
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && deletingId !== pendingDelete.id) setPendingDelete(null);
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-draft-title"
+            aria-describedby="delete-draft-description"
+            className="w-full max-w-md animate-fade-in rounded-2xl border border-line-strong bg-card shadow-2xl"
+          >
+            <div className="flex gap-4 p-5">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+                <AlertTriangle className="size-5" />
+              </div>
+              <div>
+                <h2 id="delete-draft-title" className="text-base font-semibold text-fg">Xóa bản nháp?</h2>
+                <p id="delete-draft-description" className="mt-2 text-sm leading-6 text-muted">
+                  Bạn sắp xóa <span className="font-semibold text-fg">“{pendingDelete.title}”</span>. Thao tác này không thể hoàn tác.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
+              <Button variant="secondary" onClick={() => setPendingDelete(null)} disabled={deletingId === pendingDelete.id}>
+                Hủy
+              </Button>
+              <Button variant="danger" onClick={() => void handleDeleteDraft()} disabled={deletingId === pendingDelete.id}>
+                <Trash2 className="size-4" />
+                {deletingId === pendingDelete.id ? "Đang xóa…" : "Xóa bản nháp"}
+              </Button>
+            </div>
+          </section>
         </div>
       )}
     </div>

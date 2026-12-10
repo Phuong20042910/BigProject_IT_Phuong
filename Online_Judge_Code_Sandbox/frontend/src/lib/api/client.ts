@@ -2,7 +2,7 @@
    Enterprise API Client & Service Layer
    - Tự động gắn X-Tenant-ID, Authorization Bearer, X-Idempotency-Key
    - Đồng bộ thời gian Server (Server Time Offset) cho Contest
-   - Fallback sang Mock Data khi chưa cấu hình NEXT_PUBLIC_API_URL
+   - Dùng local backend mặc định; production cấu hình NEXT_PUBLIC_API_URL
    ========================================================= */
 
 import type {
@@ -13,13 +13,15 @@ import type {
   Submission,
   Verdict,
 } from "@/lib/types";
+import { getAccessToken, setAccessToken } from "@/lib/auth/token-store";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001").replace(/\/$/, "");
+let refreshInFlight: Promise<string | null> | null = null;
 
 let serverTimeOffsetMs = 0;
 
 export function isApiConfigured(): boolean {
-  return API_BASE_URL.length > 0;
+  return true;
 }
 
 export function syncServerClock(serverIsoOrMs: string | number): number {
@@ -64,10 +66,6 @@ export async function apiFetch<T>(
   path: string,
   options: RequestInit & { ctx?: RequestContext } = {},
 ): Promise<T> {
-  if (!isApiConfigured()) {
-    throw new ApiError(503, "NEXT_PUBLIC_API_URL chưa được cấu hình (đang chạy chế độ Mock).", "MOCK_MODE");
-  }
-
   const { ctx, headers, ...rest } = options;
   const mergedHeaders = new Headers(headers);
   mergedHeaders.set("Content-Type", "application/json");
@@ -75,17 +73,41 @@ export async function apiFetch<T>(
   if (ctx?.tenantSlug) {
     mergedHeaders.set("X-Tenant-ID", ctx.tenantSlug);
   }
-  if (ctx?.token) {
-    mergedHeaders.set("Authorization", `Bearer ${ctx.token}`);
-  }
+  const initialToken = ctx?.token ?? getAccessToken();
+  if (initialToken) mergedHeaders.set("Authorization", `Bearer ${initialToken}`);
   if (ctx?.idempotencyKey) {
     mergedHeaders.set("X-Idempotency-Key", ctx.idempotencyKey);
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  let res = await fetch(`${API_BASE_URL}${path}`, {
     ...rest,
     headers: mergedHeaders,
   });
+
+  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/api/v1/auth/")) {
+    refreshInFlight ??= fetch("/api/auth/refresh", { method: "POST" })
+      .then(async (refreshResponse) => {
+        if (!refreshResponse.ok) return null;
+        const refreshed = (await refreshResponse.json()) as { accessToken?: string };
+        const token = refreshed.accessToken ?? null;
+        setAccessToken(token);
+        return token;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+
+    const refreshedToken = await refreshInFlight;
+    if (refreshedToken) {
+      const retryHeaders = new Headers(mergedHeaders);
+      retryHeaders.set("Authorization", `Bearer ${refreshedToken}`);
+      res = await fetch(`${API_BASE_URL}${path}`, { ...rest, headers: retryHeaders });
+    } else {
+      setAccessToken(null);
+      window.dispatchEvent(new Event("codespace:auth-expired"));
+    }
+  }
 
   const serverDate = res.headers.get("Date");
   if (serverDate) {

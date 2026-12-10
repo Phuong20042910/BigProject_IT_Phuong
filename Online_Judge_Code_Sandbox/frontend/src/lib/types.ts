@@ -5,8 +5,8 @@
 
 /** 5 role nghiệp vụ + PUBLIC (chưa đăng nhập) */
 export type Role = "CT" | "PS" | "PR" | "TA" | "SA";
-/** Chế độ xem trong prototype: một role cụ thể hoặc "ALL" (xem mọi màn hình) */
-export type ViewRole = Role | "ALL";
+/** Role đang được chọn trong số các quyền mà backend đã cấp. */
+export type ViewRole = Role;
 
 export type Verdict = "AC" | "WA" | "TLE" | "MLE" | "RE" | "CE";
 export type JudgeStatus = Verdict | "PENDING" | "RUNNING" | "SKIPPED";
@@ -14,7 +14,7 @@ export type JudgeStatus = Verdict | "PENDING" | "RUNNING" | "SKIPPED";
 export type Difficulty = "EASY" | "MEDIUM" | "HARD";
 export type ScoringType = "ACM_ICPC" | "IOI";
 export type ProblemVisibility = "GLOBAL_PUBLIC" | "TENANT_PRIVATE" | "CONTEST_ONLY";
-export type ProblemStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "REJECTED";
+export type ProblemStatus = "DRAFT" | "IN_REVIEW" | "APPROVED" | "REJECTED" | "PUBLISHED";
 
 export type ContestStatus =
   | "DRAFT"
@@ -22,6 +22,7 @@ export type ContestStatus =
   | "RUNNING"
   | "FROZEN"
   | "ENDED"
+  | "CANCELLED"
   | "SYSTEM_REJUDGE"
   | "FINALIZED";
 
@@ -68,6 +69,7 @@ export interface Problem {
   acceptanceRate: number; // %
   timeLimitMs: number;
   memoryLimitMb: number;
+  allowedLanguages?: Language[];
   scoringType: ScoringType;
   visibility: ProblemVisibility;
   status: ProblemStatus;
@@ -81,6 +83,60 @@ export interface Problem {
   samples: SampleTest[];
   hiddenTestCount: number;
   subtasks?: Subtask[];
+}
+
+/** Bản ghi bài tập công khai trả về từ API/database. */
+export interface ProblemListItem {
+  id: string;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  tags: string[];
+  scoringType: ScoringType;
+  author: { id: string; fullName: string } | null;
+}
+
+export interface AdminProblemListItem extends Omit<ProblemListItem, "author"> {
+  timeLimitMs: number;
+  memoryLimitMb: number;
+  allowedLanguages: string[];
+  status: ProblemStatus;
+  isVerified: boolean;
+  reviewComment: string | null;
+  createdAt: string;
+  updatedAt: string;
+  author: { id: string; fullName: string; email: string } | null;
+  reviewer: { id: string; fullName: string; email: string } | null;
+  _count: { testCases: number; subtasks: number };
+  testCases: { id: string; visibility: "SAMPLE" | "HIDDEN" }[];
+}
+
+/** Chi tiết bài tập đã chuẩn hóa từ entity Problem và các quan hệ Prisma. */
+export interface ProblemDetailData {
+  id: string;
+  slug: string;
+  title: string;
+  difficulty: Difficulty;
+  tags: string[];
+  timeLimitMs: number;
+  memoryLimitMb: number;
+  allowedLanguages: string[];
+  scoringType: ScoringType;
+  visibility: ProblemVisibility;
+  author: string;
+  statement: string;
+  inputSpec: string;
+  outputSpec: string;
+  constraints: string;
+  samples: (SampleTest & { explanation?: string | null })[];
+  hiddenTestCount: number;
+  subtasks: {
+    id: string;
+    name: string;
+    constraintsNote: string;
+    maxScore: number;
+    orderIndex: number;
+  }[];
 }
 
 export interface TestCaseResult {
@@ -162,6 +218,7 @@ export const CONTEST_LIFECYCLE: ContestStatus[] = [
   "RUNNING",
   "FROZEN",
   "ENDED",
+  "CANCELLED",
   "SYSTEM_REJUDGE",
   "FINALIZED",
 ];

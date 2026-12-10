@@ -77,6 +77,7 @@ const CONTEST_TONE: Record<ContestStatus, Tone> = {
   RUNNING: "success",
   FROZEN: "warning",
   ENDED: "neutral",
+  CANCELLED: "danger",
   SYSTEM_REJUDGE: "accent",
   FINALIZED: "primary",
 };
@@ -94,6 +95,7 @@ const PROBLEM_TONE: Record<ProblemStatus, Tone> = {
   IN_REVIEW: "warning",
   APPROVED: "success",
   REJECTED: "danger",
+  PUBLISHED: "primary",
 };
 
 export function ProblemStatusBadge({ status }: { status: ProblemStatus }) {

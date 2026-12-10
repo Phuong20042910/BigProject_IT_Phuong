@@ -14,44 +14,28 @@ import {
   Trophy,
   Building2,
 } from "lucide-react";
-import type { Role, ViewRole } from "./types";
+import type { Role } from "./types";
 
-export const ROLE_META: Record<ViewRole, { name: string; short: string; demoUser: string; description: string }> = {
-  ALL: {
-    name: "Xem tất cả màn hình",
-    short: "Tất cả",
-    demoUser: "Khách tham quan",
-    description: "Chế độ demo: hiển thị mọi màn hình của mọi role.",
-  },
+export const ROLE_META: Record<Role, { name: string; short: string }> = {
   CT: {
     name: "Thí sinh / Ứng viên",
     short: "Thí sinh",
-    demoUser: "Nguyễn Văn An",
-    description: "Luyện tập, thi đấu, nộp bài, hỏi AI Tutor.",
   },
   PS: {
     name: "Giảng viên ra đề",
     short: "Ra đề",
-    demoUser: "TS. Trần Minh",
-    description: "Soạn đề, test case, checker, benchmark, tạo kỳ thi.",
   },
   PR: {
     name: "Giám thị / Hội đồng duyệt",
     short: "Giám thị",
-    demoUser: "ThS. Lê Hoa",
-    description: "Duyệt đề, giám sát phòng thi, xử lý gian lận.",
   },
   TA: {
     name: "Tenant Admin",
     short: "Tenant Admin",
-    demoUser: "PGS. Phạm Quang",
-    description: "Quản trị tổ chức, người dùng, quota, báo cáo ứng viên.",
   },
   SA: {
     name: "Platform Super Admin",
     short: "Super Admin",
-    demoUser: "root@codejudge",
-    description: "Quản lý mọi tenant, cụm Judge Worker, hàng đợi.",
   },
 };
 
@@ -65,6 +49,7 @@ export interface NavItem {
 
 /** Toàn bộ màn hình của hệ thống + role được phép truy cập (RBAC phía client) */
 export const NAV_ITEMS: NavItem[] = [
+  { href: "/overview", title: "Tổng quan", icon: LayoutDashboard, group: "Không gian làm việc", roles: ["CT", "PS", "PR", "TA", "SA"] },
   { href: "/problems", title: "Bài tập", icon: BookOpen, group: "Học tập & Thi đấu", roles: ["CT", "PS"] },
   { href: "/submissions", title: "Lịch sử nộp bài", icon: History, group: "Học tập & Thi đấu", roles: ["CT"] },
   { href: "/contests", title: "Kỳ thi", icon: Trophy, group: "Học tập & Thi đấu", roles: ["CT", "PS", "PR", "TA"] },
@@ -86,19 +71,18 @@ export const DASHBOARD_ICON = LayoutDashboard;
 export const IDE_ICON = Terminal;
 
 /** Trang mặc định khi đổi sang một role */
-export const ROLE_HOME: Record<ViewRole, string> = {
-  ALL: "/problems",
-  CT: "/problems",
-  PS: "/setter",
-  PR: "/proctor",
-  TA: "/tenant",
-  SA: "/platform",
+export const ROLE_HOME: Record<Role, string> = {
+  CT: "/overview",
+  PS: "/overview",
+  PR: "/overview",
+  TA: "/overview",
+  SA: "/overview",
 };
 
-export function canAccess(role: ViewRole, allowed: Role[]) {
-  return role === "ALL" || allowed.includes(role);
+export function canAccess(role: Role, allowed: Role[]) {
+  return allowed.includes(role);
 }
 
-export function navForRole(role: ViewRole) {
+export function navForRole(role: Role) {
   return NAV_ITEMS.filter((i) => canAccess(role, i.roles));
 }
