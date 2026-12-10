@@ -80,7 +80,8 @@ function ContestsContent() {
   const [codePlayback, setCodePlayback] = useState(false);
 
   const canCreate = role === "PS" || role === "TA" || role === "SA";
-  const allContests = contests;
+  const canViewDrafts = role === "PS" || role === "PR" || role === "TA" || role === "SA";
+  const allContests = canViewDrafts ? contests : contests.filter((contest) => contest.status !== "DRAFT");
   const filtered = allContests.filter((c) => matchesFilter(c, filter));
 
   const activeCount = allContests.filter((c) => matchesFilter(c, "active")).length;
@@ -174,9 +175,11 @@ function ContestsContent() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Quản lý & Tổ chức Thi lập trình"
+        eyebrow={canViewDrafts ? "Quản lý & Tổ chức Thi lập trình" : "Kỳ thi dành cho thí sinh"}
         title="Kỳ thi & Đánh giá Năng lực"
-        description="Hỗ trợ đồng thời hai thể thức chuẩn quốc tế ACM-ICPC (tính phạt thời gian + đóng băng bảng xếp hạng) và IOI (chấm điểm từng phần theo Subtask), tích hợp giám sát chống gian lận."
+        description={canViewDrafts
+          ? "Tổ chức kỳ thi ACM-ICPC hoặc IOI, quản lý lịch thi và các thiết lập giám sát."
+          : "Xem các kỳ thi đã được công bố, đang diễn ra và kết quả những kỳ thi đã kết thúc."}
         actions={
           canCreate ? (
             <Button variant="primary" onClick={() => setModalOpen(true)}>
@@ -213,9 +216,9 @@ function ContestsContent() {
           tone="warning"
         />
         <StatCard
-          label="Sắp diễn ra & Bản nháp"
+          label={canViewDrafts ? "Sắp diễn ra & Bản nháp" : "Sắp diễn ra"}
           value={upcomingCount}
-          hint="Đề bài được khóa kín cho tới giờ G"
+          hint={canViewDrafts ? "Đề bài được khóa kín cho tới giờ G" : "Các kỳ thi đã được công bố"}
           icon={<CalendarClock />}
           tone="info"
         />
@@ -236,16 +239,18 @@ function ContestsContent() {
           items={[
             { value: "all", label: `Tất cả (${allContests.length})` },
             { value: "active", label: `Đang diễn ra (${activeCount})` },
-            { value: "upcoming", label: `Sắp tới / Nháp (${upcomingCount})` },
+            { value: "upcoming", label: `${canViewDrafts ? "Sắp tới / Nháp" : "Sắp tới"} (${upcomingCount})` },
             { value: "past", label: `Đã kết thúc (${pastCount})` },
           ]}
         />
-        <div className="text-xs text-muted">
-          Trạng thái kỳ thi:{" "}
-          <span className="font-mono text-fg">
-            DRAFT → SCHEDULED → RUNNING → FROZEN → ENDED / CANCELLED
-          </span>
-        </div>
+        {canViewDrafts && (
+          <div className="text-xs text-muted">
+            Trạng thái kỳ thi:{" "}
+            <span className="font-mono text-fg">
+              DRAFT → SCHEDULED → RUNNING → FROZEN → ENDED / CANCELLED
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Lưới thẻ kỳ thi */}
@@ -255,7 +260,11 @@ function ContestsContent() {
         <Card className="p-10 text-center">
           <div className="text-sm font-medium">Chưa có kỳ thi nào trong database khớp bộ lọc</div>
           <p className="mt-1 text-xs text-muted">
-            {filter === "all" ? "Tạo kỳ thi nháp đầu tiên cho tổ chức của bạn." : "Hãy chuyển sang tab “Tất cả” để xem các kỳ thi khác."}
+            {filter === "all"
+              ? canCreate
+                ? "Tạo kỳ thi nháp đầu tiên cho tổ chức của bạn."
+                : "Các kỳ thi đã công bố sẽ xuất hiện tại đây."
+              : "Hãy chuyển sang tab “Tất cả” để xem các kỳ thi khác."}
           </p>
         </Card>
       ) : (

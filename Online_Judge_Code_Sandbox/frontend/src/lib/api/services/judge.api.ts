@@ -4,10 +4,26 @@ import { apiFetch, generateIdempotencyKey, type RequestContext } from "../client
 export const judgeApi = {
   /** Luồng 3: Dry-run (không lưu DB, không tính penalty) */
   runCode: (
-    payload: { problemId: string; language: Language; sourceCode: string; customInput?: string },
+    payload: {
+      problemId: string;
+      language: Language;
+      sourceCode: string;
+      customInput?: string;
+      sampleIndex?: number;
+    },
     ctx?: RequestContext,
   ) =>
-    apiFetch<{ stdout: string; stderr?: string; timeMs: number; memoryKb: number }>("/api/v1/judge/run", {
+    apiFetch<{
+      stdout: string;
+      stderr?: string;
+      timeMs: number;
+      memoryKb: number;
+      status: "OK" | "CE" | "TLE" | "MLE" | "RE" | "SYSTEM_ERROR";
+      exitCode: number | null;
+      expectedOutput?: string;
+      matched?: boolean;
+      sandboxMode: "docker" | "local";
+    }>("/api/v1/judge/run", {
       method: "POST",
       body: JSON.stringify(payload),
       ctx,
