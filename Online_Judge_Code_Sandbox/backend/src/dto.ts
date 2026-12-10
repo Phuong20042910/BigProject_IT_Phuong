@@ -278,3 +278,10 @@ export class ReviewProblemDto {
   @MaxLength(2000)
   comment?: string;
 }
+
+export class RequestPublicVisibilityDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  comment!: string;
+}

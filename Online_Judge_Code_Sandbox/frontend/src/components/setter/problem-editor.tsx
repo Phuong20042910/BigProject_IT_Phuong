@@ -14,9 +14,11 @@ import {
   Gauge,
   HardDrive,
   Layers,
+  Globe2,
   Pencil,
   Play,
   Plus,
+  RotateCw,
   Save,
   Send,
   ShieldCheck,
@@ -56,13 +58,28 @@ type EditorStep = "statement" | "limits" | "tests" | "checker" | "benchmark";
 
 type EditorTestCase = { id: string; input: string; output: string; explanation: string | null; visibility: "SAMPLE" | "HIDDEN"; orderIndex: number; subtaskId: string | null };
 
-export function ProblemEditor({ problem, initialTestCases = [], availableSubtasks = [], initialReferenceSolution = null, initialReferenceLanguage = null, isVerified = false }: { problem: Problem; initialTestCases?: EditorTestCase[]; availableSubtasks?: { id: string; name: string }[]; initialReferenceSolution?: string | null; initialReferenceLanguage?: Language | null; isVerified?: boolean }) {
+export function ProblemEditor({ problem, initialTestCases = [], availableSubtasks = [], initialReferenceSolution = null, initialReferenceLanguage = null, isVerified = false, canRequestPublic = false, initialVisibilityRequest = null }: {
+  problem: Problem;
+  initialTestCases?: EditorTestCase[];
+  availableSubtasks?: { id: string; name: string }[];
+  initialReferenceSolution?: string | null;
+  initialReferenceLanguage?: Language | null;
+  isVerified?: boolean;
+  canRequestPublic?: boolean;
+  initialVisibilityRequest?: { id: string; status: "PENDING" | "APPROVED" | "REJECTED"; requestComment: string; reviewComment: string | null; createdAt: string } | null;
+}) {
   const { toast } = useToast();
 
   const [step, setStep] = useState<EditorStep>("statement");
   const [status, setStatus] = useState<ProblemStatus>(problem.status);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [visibilityRequest, setVisibilityRequest] = useState<{
+    id: string; status: "PENDING" | "APPROVED" | "REJECTED"; requestComment: string; reviewComment: string | null; createdAt: string;
+  } | null>(initialVisibilityRequest);
+  const [visibilityRequestOpen, setVisibilityRequestOpen] = useState(false);
+  const [visibilityRequestComment, setVisibilityRequestComment] = useState("");
+  const [requestingVisibility, setRequestingVisibility] = useState(false);
 
   // Bước 1: Đề bài
   const [title, setTitle] = useState(problem.title);
@@ -395,6 +412,32 @@ export function ProblemEditor({ problem, initialTestCases = [], availableSubtask
     }).finally(() => setSubmitting(false));
   }
 
+  async function handleRequestPublicVisibility() {
+    const reason = visibilityRequestComment.trim();
+    if (!reason) {
+      toast({ title: "Hãy nhập lý do đề nghị công khai", tone: "warning" });
+      return;
+    }
+    setRequestingVisibility(true);
+    try {
+      const request = await problemsApi.requestPublicVisibility(problem.id, reason);
+      setVisibilityRequest({
+        id: request.id,
+        status: request.status,
+        requestComment: request.requestComment,
+        reviewComment: null,
+        createdAt: new Date().toISOString(),
+      });
+      setVisibilityRequestOpen(false);
+      setVisibilityRequestComment("");
+      toast({ title: "Đã gửi yêu cầu công khai", description: "Phạm vi đề chỉ đổi sau khi Hội đồng chấp thuận.", tone: "success" });
+    } catch (error) {
+      toast({ title: "Không thể gửi yêu cầu", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    } finally {
+      setRequestingVisibility(false);
+    }
+  }
+
   const allPreChecksDone = preChecks.every(Boolean);
   const canSubmitReview = benchmarkDone && allPreChecksDone && status !== "IN_REVIEW";
   const referenceLanguageOptions = languageOptions.filter((option) => allowedLangs.includes(option.languageCode));
@@ -419,15 +462,27 @@ export function ProblemEditor({ problem, initialTestCases = [], availableSubtask
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => void handleSaveDraft()}
-            disabled={saving || languageLoading || languageOptions.length === 0}
-          >
-            <Save className="size-3.5" />
-            Lưu nháp
-          </Button>
+          {canRequestPublic && visibility === "TENANT_PRIVATE" && (
+            visibilityRequest?.status === "PENDING" ? (
+              <Badge tone="warning">Yêu cầu công khai đang chờ Hội đồng</Badge>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => setVisibilityRequestOpen((open) => !open)}>
+                <Globe2 className="size-3.5" />
+                {visibilityRequest?.status === "REJECTED" ? "Gửi lại yêu cầu công khai" : "Yêu cầu công khai"}
+              </Button>
+            )
+          )}
+          {status !== "APPROVED" && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void handleSaveDraft()}
+              disabled={saving || languageLoading || languageOptions.length === 0}
+            >
+              <Save className="size-3.5" />
+              Lưu nháp
+            </Button>
+          )}
           <Button
             size="sm"
             variant="primary"
@@ -453,6 +508,42 @@ export function ProblemEditor({ problem, initialTestCases = [], availableSubtask
           Tác giả: <b className="text-fg">{problem.author}</b> · Hoàn tất tuần tự 5 bước kiểm định kỹ thuật trước khi xuất bản vào kỳ thi.
         </p>
       </div>
+
+      {canRequestPublic && visibility === "TENANT_PRIVATE" && visibilityRequest?.status === "PENDING" && (
+        <Callout tone="warning" title="Yêu cầu công khai đang chờ Hội đồng">
+          Đề vẫn ở phạm vi nội bộ. Hội đồng cần chấp thuận yêu cầu thì hệ thống mới đổi sang GLOBAL_PUBLIC.
+          <div className="mt-2 text-xs">Lý do gửi: {visibilityRequest.requestComment}</div>
+        </Callout>
+      )}
+      {canRequestPublic && visibility === "TENANT_PRIVATE" && visibilityRequest?.status === "REJECTED" && visibilityRequest.reviewComment && (
+        <Callout tone="warning" title="Yêu cầu công khai trước đó bị từ chối">
+          {visibilityRequest.reviewComment}
+        </Callout>
+      )}
+      {canRequestPublic && visibility === "TENANT_PRIVATE" && visibilityRequestOpen && visibilityRequest?.status !== "PENDING" && (
+        <Card>
+          <CardBody className="space-y-3">
+            <div>
+              <h2 className="text-sm font-semibold">Gửi yêu cầu chuyển sang công khai</h2>
+              <p className="mt-1 text-xs text-muted">Hội đồng sẽ xem xét lý do. Phạm vi đề vẫn là TENANT_PRIVATE trong lúc chờ.</p>
+            </div>
+            <textarea
+              rows={3}
+              maxLength={2000}
+              className="input text-sm"
+              placeholder="Vì sao đề này nên được chia sẻ công khai với các tổ chức khác?"
+              value={visibilityRequestComment}
+              onChange={(event) => setVisibilityRequestComment(event.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setVisibilityRequestOpen(false)} disabled={requestingVisibility}>Hủy</Button>
+              <Button variant="primary" onClick={() => void handleRequestPublicVisibility()} disabled={requestingVisibility || !visibilityRequestComment.trim()}>
+                {requestingVisibility ? <RotateCw className="animate-spin" /> : <Send />} Gửi Hội đồng
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
+      )}
 
       {/* Thanh Tabs 5 bước */}
       <Card>
@@ -532,6 +623,9 @@ export function ProblemEditor({ problem, initialTestCases = [], availableSubtask
               {/* Chọn Visibility kèm mô tả chi tiết */}
               <div>
                 <span className="label">Phạm vi hiển thị (Problem Visibility)</span>
+                {status === "APPROVED" && (
+                  <p className="mb-2 text-xs text-muted">Đề đã duyệt không đổi phạm vi trực tiếp. Dùng “Yêu cầu công khai” để Hội đồng xem xét.</p>
+                )}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   {(Object.keys(VISIBILITY_META) as ProblemVisibility[]).map((vis) => {
                     const meta = VISIBILITY_META[vis];
@@ -540,9 +634,10 @@ export function ProblemEditor({ problem, initialTestCases = [], availableSubtask
                       <button
                         key={vis}
                         type="button"
+                        disabled={status === "APPROVED"}
                         onClick={() => setVisibility(vis)}
                         className={cn(
-                          "rounded-xl border p-3.5 text-left transition-colors",
+                          "rounded-xl border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-75",
                           active
                             ? "border-primary bg-primary/10"
                             : "border-line bg-surface hover:border-line-strong",

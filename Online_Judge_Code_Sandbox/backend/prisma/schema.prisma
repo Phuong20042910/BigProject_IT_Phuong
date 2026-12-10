@@ -37,9 +37,10 @@ model Tenant {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
-  members       TenantMember[]
-  problems      Problem[]
-  refreshTokens RefreshToken[]
+  members            TenantMember[]
+  problems           Problem[]
+  visibilityRequests ProblemVisibilityRequest[]
+  refreshTokens      RefreshToken[]
 }
 
 model User {
@@ -55,16 +56,18 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  memberships              TenantMember[]
-  refreshTokens            RefreshToken[]
-  roles                    UserRole[]
-  authoredProblems         Problem[]                 @relation("ProblemAuthor")
-  reviewedProblems         Problem[]                 @relation("ProblemReviewer")
-  createdContests          Contest[]                 @relation("ContestCreator")
-  submissions              Submission[]
-  contestParticipants      ContestParticipant[]
-  contestScores            ContestScore[]
-  contestSubtaskBestScores ContestSubtaskBestScore[]
+  memberships                TenantMember[]
+  refreshTokens              RefreshToken[]
+  roles                      UserRole[]
+  authoredProblems           Problem[]                  @relation("ProblemAuthor")
+  reviewedProblems           Problem[]                  @relation("ProblemReviewer")
+  requestedVisibilityChanges ProblemVisibilityRequest[] @relation("VisibilityRequestRequester")
+  reviewedVisibilityChanges  ProblemVisibilityRequest[] @relation("VisibilityRequestReviewer")
+  createdContests            Contest[]                  @relation("ContestCreator")
+  submissions                Submission[]
+  contestParticipants        ContestParticipant[]
+  contestScores              ContestScore[]
+  contestSubtaskBestScores   ContestSubtaskBestScore[]
 }
 
 model RoleDefinition {
@@ -89,16 +92,16 @@ model UserRole {
 }
 
 model ProgrammingLanguage {
-  id              String       @id @default(uuid())
-  languageName    String
-  languageCode    String       @unique
-  fileExtension   String
-  version         String
-  timeMultiplier  Float        @default(1)
-  memoryBonusMb   Int          @default(0)
-  technicalNote   String       @default("")
-  isActive        Boolean      @default(true)
-  submissions     Submission[]
+  id             String       @id @default(uuid())
+  languageName   String
+  languageCode   String       @unique
+  fileExtension  String
+  version        String
+  timeMultiplier Float        @default(1)
+  memoryBonusMb  Int          @default(0)
+  technicalNote  String       @default("")
+  isActive       Boolean      @default(true)
+  submissions    Submission[]
 
   @@map("ProgrammingLanguages")
 }
@@ -163,6 +166,12 @@ enum ProblemStatus {
   PUBLISHED
 }
 
+enum VisibilityRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum TestVisibility {
   SAMPLE
   HIDDEN
@@ -194,18 +203,41 @@ model Problem {
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
 
-  tenant          Tenant?          @relation(fields: [tenantId], references: [id], onDelete: SetNull)
-  author          User?            @relation("ProblemAuthor", fields: [authorId], references: [id], onDelete: SetNull)
-  reviewer        User?            @relation("ProblemReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
-  subtasks        Subtask[]
-  testCases       TestCase[]
-  samples         ProblemSample[]
-  submissions     Submission[]
-  contestProblems ContestProblem[]
+  tenant             Tenant?                    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  author             User?                      @relation("ProblemAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  reviewer           User?                      @relation("ProblemReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  subtasks           Subtask[]
+  testCases          TestCase[]
+  samples            ProblemSample[]
+  submissions        Submission[]
+  contestProblems    ContestProblem[]
+  visibilityRequests ProblemVisibilityRequest[]
 
   @@unique([tenantId, slug])
   @@index([status, visibility, createdAt])
   @@index([tenantId, status, createdAt])
+}
+
+model ProblemVisibilityRequest {
+  id             String                  @id @default(uuid())
+  problemId      String
+  tenantId       String?
+  requesterId    String
+  reviewerId     String?
+  status         VisibilityRequestStatus @default(PENDING)
+  requestComment String
+  reviewComment  String?
+  reviewedAt     DateTime?
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
+
+  problem   Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  tenant    Tenant? @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  requester User    @relation("VisibilityRequestRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  reviewer  User?   @relation("VisibilityRequestReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, status, createdAt])
+  @@index([problemId, status])
 }
 
 model Subtask {

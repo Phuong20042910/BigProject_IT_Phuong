@@ -19,6 +19,33 @@ export interface AdminProblemDetailResponse {
   author: { id: string; fullName: string; email: string } | null;
   testCases: { id: string; input: string; output: string; explanation: string | null; visibility: "SAMPLE" | "HIDDEN"; orderIndex: number; subtaskId: string | null }[];
   subtasks: { id: string; name: string; constraintsNote: string; maxScore: number; orderIndex: number }[];
+  visibilityRequests?: { id: string; status: "PENDING" | "APPROVED" | "REJECTED"; requestComment: string; reviewComment: string | null; createdAt: string }[];
+}
+
+export interface PublicVisibilityRequestListItem {
+  id: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  requestComment: string;
+  reviewComment: string | null;
+  createdAt: string;
+  requester: { id: string; fullName: string; email: string };
+  problem: {
+    id: string;
+    title: string;
+    status: AdminProblemListItem["status"];
+    visibility: AdminProblemListItem["visibility"];
+    difficulty: Problem["difficulty"];
+    tags: string[];
+    scoringType: Problem["scoringType"];
+    timeLimitMs: number;
+    memoryLimitMb: number;
+    isVerified: boolean;
+    _count: { testCases: number };
+  };
+}
+
+export interface PublicVisibilityRequestDetail extends Omit<PublicVisibilityRequestListItem, "problem"> {
+  problem: AdminProblemDetailResponse;
 }
 
 export interface SolutionVerificationResponse {
@@ -124,6 +151,40 @@ export const problemsApi = {
 
   submitForReview: (id: string, ctx?: RequestContext) =>
     apiFetch<{ status: "IN_REVIEW" }>(`/api/v1/admin/problems/${id}/submit-review`, { method: "POST", ctx }),
+
+  review: (id: string, payload: { decision: "APPROVE" | "REJECT"; comment?: string }, ctx?: RequestContext) =>
+    apiFetch<{ id: string; status: "APPROVED" | "REJECTED"; reviewComment: string | null }>(
+      `/api/v1/admin/problems/${id}/review`,
+      { method: "POST", body: JSON.stringify(payload), ctx },
+    ),
+
+  requestPublicVisibility: (id: string, comment: string, ctx?: RequestContext) =>
+    apiFetch<{
+      id: string;
+      status: "PENDING";
+      requestComment: string;
+      requester: { id: string; fullName: string; email: string };
+      problem: { id: string; title: string; status: "APPROVED"; visibility: "TENANT_PRIVATE" };
+    }>(`/api/v1/admin/problems/${id}/request-public`, {
+      method: "POST",
+      body: JSON.stringify({ comment }),
+      ctx,
+    }),
+
+  listPublicVisibilityRequests: (ctx?: RequestContext) =>
+    apiFetch<PublicVisibilityRequestListItem[]>("/api/v1/admin/visibility-requests", { ctx }),
+
+  getPublicVisibilityRequest: (id: string, ctx?: RequestContext) =>
+    apiFetch<PublicVisibilityRequestDetail>(`/api/v1/admin/visibility-requests/${id}`, { ctx }),
+
+  reviewPublicVisibilityRequest: (
+    id: string,
+    payload: { decision: "APPROVE" | "REJECT"; comment?: string },
+    ctx?: RequestContext,
+  ) => apiFetch<{ id: string; status: "APPROVED" | "REJECTED"; reviewComment: string | null }>(
+    `/api/v1/admin/visibility-requests/${id}/review`,
+    { method: "POST", body: JSON.stringify(payload), ctx },
+  ),
 
   verifySolution: (
     problemId: string,

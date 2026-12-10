@@ -20,6 +20,7 @@ import {
   CreateSubtaskDto,
   CreateTestCaseDto,
   ReviewProblemDto,
+  RequestPublicVisibilityDto,
   UpdateProblemDto,
   UpdateTestCaseDto,
   VerifySolutionDto,
@@ -169,6 +170,16 @@ export class AdminProblemsController {
     return this.service.review(id, dto, user);
   }
 
+  @Post(':id/request-public')
+  @Roles(Role.PS, Role.TA, Role.SA)
+  requestPublicVisibility(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RequestPublicVisibilityDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.requestPublicVisibility(id, dto, user);
+  }
+
   @Patch(':id/publish')
   @Roles(Role.PS, Role.PR, Role.TA, Role.SA)
   publishPatch(@Param('id', ParseUUIDPipe) id: string) {
@@ -179,5 +190,33 @@ export class AdminProblemsController {
   @Roles(Role.PS, Role.PR, Role.TA, Role.SA)
   publishPost(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.publish(id);
+  }
+}
+
+@Controller('admin/visibility-requests')
+@UseGuards(JwtAuthGuard, RolesGuard)
+export class ProblemVisibilityRequestsController {
+  constructor(private readonly service: ProblemsService) {}
+
+  @Get()
+  @Roles(Role.PR, Role.TA, Role.SA)
+  list(@CurrentUser() user: AuthUser) {
+    return this.service.listPublicVisibilityRequests(user);
+  }
+
+  @Get(':id')
+  @Roles(Role.PR, Role.TA, Role.SA)
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.service.getPublicVisibilityRequest(id, user);
+  }
+
+  @Post(':id/review')
+  @Roles(Role.PR, Role.TA, Role.SA)
+  review(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ReviewProblemDto,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.service.reviewPublicVisibilityRequest(id, dto, user);
   }
 }

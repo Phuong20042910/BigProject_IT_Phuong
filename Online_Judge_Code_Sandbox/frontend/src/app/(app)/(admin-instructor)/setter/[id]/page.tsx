@@ -35,6 +35,15 @@ export default function SetterProblemDetailPage() {
   return <RoleGuard roles={["PS"]}>
     {error ? <div className="rounded-xl border border-danger/40 bg-card p-6 text-sm text-danger">Không tải được đề từ database: {error}</div>
       : !problem ? <div className="rounded-xl border border-line bg-card p-6 text-sm text-muted">Đang tải đề bài từ database…</div>
-        : <ProblemEditor problem={problem} initialTestCases={record!.testCases} availableSubtasks={record!.subtasks} initialReferenceSolution={record!.referenceSolution} initialReferenceLanguage={record!.referenceLanguage} isVerified={record!.isVerified} />}
+        : <ProblemEditor
+            problem={problem}
+            initialTestCases={record!.testCases}
+            availableSubtasks={record!.subtasks}
+            initialReferenceSolution={record!.referenceSolution}
+            initialReferenceLanguage={record!.referenceLanguage}
+            isVerified={record!.isVerified}
+            canRequestPublic={record!.status === "APPROVED" && record!.visibility === "TENANT_PRIVATE"}
+            initialVisibilityRequest={record!.visibilityRequests?.[0] ?? null}
+          />}
   </RoleGuard>;
 }

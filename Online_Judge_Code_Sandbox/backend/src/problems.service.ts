@@ -9,6 +9,8 @@ import {
   ProblemDifficulty,
   ProblemStatus,
   ProblemVisibility,
+  VisibilityRequestStatus,
+  Role,
   ScoringType,
   TestVisibility,
 } from '@prisma/client';
@@ -18,6 +20,7 @@ import {
   CreateSubtaskDto,
   CreateTestCaseDto,
   ReviewProblemDto,
+  RequestPublicVisibilityDto,
   UpdateProblemDto,
   UpdateTestCaseDto,
   VerifySolutionDto,
@@ -190,7 +193,14 @@ export class ProblemsService {
   async getPublic(id: string) {
     const [problem, hiddenTestCount] = await Promise.all([
       this.db.problem.findFirst({
-        where: { id, status: ProblemStatus.PUBLISHED },
+        where: {
+          id,
+          status: ProblemStatus.PUBLISHED,
+          OR: [
+            { visibility: ProblemVisibility.GLOBAL_PUBLIC },
+            { tenantId: null },
+          ],
+        },
         include: {
           author: { select: { id: true, fullName: true } },
           subtasks: {
@@ -224,6 +234,11 @@ export class ProblemsService {
       include: {
         author: { select: { id: true, fullName: true, email: true } },
         reviewer: { select: { id: true, fullName: true, email: true } },
+        visibilityRequests: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          select: { id: true, status: true, requestComment: true, reviewComment: true, createdAt: true },
+        },
         subtasks: { orderBy: { orderIndex: 'asc' } },
         testCases: { orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }] },
       },
@@ -233,6 +248,7 @@ export class ProblemsService {
     }
     return problem;
   }
+
 
   async deleteDraft(id: string, user: AuthUser) {
     const problem = await this.db.problem.findUnique({
@@ -541,9 +557,15 @@ export class ProblemsService {
 
   async review(problemId: string, dto: ReviewProblemDto, reviewer?: AuthUser) {
     const problem = await this.db.problem.findUnique({ where: { id: problemId } });
-    if (!problem) throw new NotFoundException('Problem not found');
+    if (
+      !problem ||
+      (reviewer && !reviewer.isSuperAdmin && (!reviewer.tenantId || problem.tenantId !== reviewer.tenantId))
+    ) throw new NotFoundException('Problem not found');
     if (problem.status !== ProblemStatus.IN_REVIEW) {
       throw new ConflictException(`Problem must be IN_REVIEW to be reviewed (current: ${problem.status})`);
+    }
+    if (dto.decision === 'APPROVE' && !problem.isVerified) {
+      throw new BadRequestException('Problem reference solution must pass verification before approval');
     }
 
     const nextStatus =
@@ -556,6 +578,158 @@ export class ProblemsService {
         reviewComment: dto.comment ?? null,
         reviewerId: reviewer && !reviewer.viaApiKey ? reviewer.userId : null,
       },
+    });
+  }
+
+  async requestPublicVisibility(problemId: string, dto: RequestPublicVisibilityDto, requester: AuthUser) {
+    if (!dto.comment.trim()) throw new BadRequestException('Hãy ghi lý do đề nghị công khai.');
+    const problem = await this.db.problem.findUnique({
+      where: { id: problemId },
+      select: { id: true, tenantId: true, authorId: true, status: true, visibility: true },
+    });
+    if (
+      !problem ||
+      (!requester.isSuperAdmin && (!requester.tenantId || problem.tenantId !== requester.tenantId))
+    ) throw new NotFoundException('Problem not found');
+    if (problem.status !== ProblemStatus.APPROVED || problem.visibility !== ProblemVisibility.TENANT_PRIVATE) {
+      throw new ConflictException('Chỉ có thể yêu cầu công khai cho đề APPROVED đang ở phạm vi TENANT_PRIVATE.');
+    }
+    if (
+      !requester.isSuperAdmin &&
+      problem.authorId !== requester.userId &&
+      !requester.roles.some((role) => role === Role.TA)
+    ) throw new NotFoundException('Problem not found');
+
+    const pending = await this.db.problemVisibilityRequest.findFirst({
+      where: { problemId, status: VisibilityRequestStatus.PENDING },
+      select: { id: true },
+    });
+    if (pending) throw new ConflictException('Đề đã có yêu cầu công khai đang chờ Hội đồng xử lý.');
+
+    try {
+      return await this.db.problemVisibilityRequest.create({
+        data: {
+          problemId,
+          tenantId: problem.tenantId,
+          requesterId: requester.userId,
+          requestComment: dto.comment.trim(),
+        },
+        include: {
+          requester: { select: { id: true, fullName: true, email: true } },
+          problem: { select: { id: true, title: true, status: true, visibility: true } },
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Đề đã có yêu cầu công khai đang chờ Hội đồng xử lý.');
+      }
+      throw error;
+    }
+  }
+
+  async listPublicVisibilityRequests(reviewer: AuthUser) {
+    if (!reviewer.isSuperAdmin && !reviewer.tenantId) return [];
+    return this.db.problemVisibilityRequest.findMany({
+      where: {
+        status: VisibilityRequestStatus.PENDING,
+        ...(reviewer.isSuperAdmin ? {} : { tenantId: reviewer.tenantId }),
+      },
+      select: {
+        id: true,
+        status: true,
+        requestComment: true,
+        reviewComment: true,
+        createdAt: true,
+        requester: { select: { id: true, fullName: true, email: true } },
+        problem: {
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            visibility: true,
+            difficulty: true,
+            tags: true,
+            scoringType: true,
+            timeLimitMs: true,
+            memoryLimitMb: true,
+            isVerified: true,
+            _count: { select: { testCases: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async getPublicVisibilityRequest(requestId: string, reviewer: AuthUser) {
+    const request = await this.db.problemVisibilityRequest.findUnique({
+      where: { id: requestId },
+      include: {
+        requester: { select: { id: true, fullName: true, email: true } },
+        problem: {
+          include: {
+            author: { select: { id: true, fullName: true, email: true } },
+            subtasks: { orderBy: { orderIndex: 'asc' } },
+            testCases: { orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }] },
+          },
+        },
+      },
+    });
+    if (
+      !request ||
+      (!reviewer.isSuperAdmin && (!reviewer.tenantId || request.tenantId !== reviewer.tenantId)) ||
+      request.status !== VisibilityRequestStatus.PENDING
+    ) throw new NotFoundException('Visibility request not found');
+    return request;
+  }
+
+  async reviewPublicVisibilityRequest(requestId: string, dto: ReviewProblemDto, reviewer: AuthUser) {
+    const request = await this.db.problemVisibilityRequest.findUnique({
+      where: { id: requestId },
+      include: { problem: { select: { id: true, tenantId: true, status: true, visibility: true } } },
+    });
+    if (
+      !request ||
+      (!reviewer.isSuperAdmin && (!reviewer.tenantId || request.tenantId !== reviewer.tenantId))
+    ) throw new NotFoundException('Visibility request not found');
+    if (request.status !== VisibilityRequestStatus.PENDING) {
+      throw new ConflictException('Yêu cầu công khai này đã được xử lý.');
+    }
+    if (
+      request.problem.status !== ProblemStatus.APPROVED ||
+      request.problem.visibility !== ProblemVisibility.TENANT_PRIVATE
+    ) throw new ConflictException('Đề không còn ở trạng thái phù hợp để chuyển phạm vi.');
+    if (dto.decision === 'REJECT' && !dto.comment?.trim()) {
+      throw new BadRequestException('Cần ghi lý do từ chối yêu cầu công khai.');
+    }
+
+    return this.db.$transaction(async (tx) => {
+      const nextStatus = dto.decision === 'APPROVE'
+        ? VisibilityRequestStatus.APPROVED
+        : VisibilityRequestStatus.REJECTED;
+      const decision = await tx.problemVisibilityRequest.updateMany({
+        where: { id: requestId, status: VisibilityRequestStatus.PENDING },
+        data: {
+          status: nextStatus,
+          reviewComment: dto.comment?.trim() || null,
+          reviewerId: reviewer.viaApiKey ? null : reviewer.userId,
+          reviewedAt: new Date(),
+        },
+      });
+      if (decision.count !== 1) throw new ConflictException('Yêu cầu công khai đã được xử lý bởi thành viên khác.');
+
+      if (dto.decision === 'APPROVE') {
+        const updatedProblem = await tx.problem.updateMany({
+          where: {
+            id: request.problemId,
+            status: ProblemStatus.APPROVED,
+            visibility: ProblemVisibility.TENANT_PRIVATE,
+          },
+          data: { visibility: ProblemVisibility.GLOBAL_PUBLIC },
+        });
+        if (updatedProblem.count !== 1) throw new ConflictException('Phạm vi đề đã được cập nhật hoặc đề không còn phù hợp.');
+      }
+      return tx.problemVisibilityRequest.findUniqueOrThrow({ where: { id: requestId } });
     });
   }
 
