@@ -1,11 +1,35 @@
+"use client";
+
 import Link from "next/link";
-import { ArrowRight, Code2, Menu } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Code2, Menu } from "lucide-react";
+import { useApp } from "@/context/app-context";
+import { ROLE_META } from "@/lib/nav";
 
 const links = [
   { href: "/explore", label: "Bài tập" },
   { href: "/features", label: "Tính năng" },
   { href: "/how-it-works", label: "Cách hoạt động" },
 ];
+
+function AccountEntry({ compact = false }: { compact?: boolean }) {
+  const { isLoading, isAuthenticated, userName, role } = useApp();
+
+  if (isLoading) {
+    return <span className="inline-flex h-10 items-center rounded-xl border border-white/10 px-4 text-xs text-white/45" aria-label="Đang kiểm tra phiên đăng nhập">Đang kiểm tra phiên…</span>;
+  }
+
+  if (!isAuthenticated) {
+    return <Link href="/login" className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm font-semibold text-white transition hover:border-teal-300/40 hover:bg-white/[0.08]">Đăng nhập <ArrowRight className="size-4 text-teal-300" /></Link>;
+  }
+
+  return (
+    <Link href="/overview" className={`inline-flex min-h-10 items-center gap-2.5 rounded-xl border border-teal-200/15 bg-teal-200/[0.06] px-2.5 py-1.5 transition hover:border-teal-200/30 hover:bg-teal-200/[0.1] ${compact ? "" : "sm:px-3"}`}>
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-300 to-emerald-500 text-xs font-bold text-[#062119]">{userName.trim().charAt(0).toLocaleUpperCase() || "U"}</span>
+      <span className="min-w-0 text-left"><span className="block max-w-36 truncate text-xs font-semibold text-white">{userName || "Tài khoản"}</span><span className="block text-[10px] text-teal-100/60">{ROLE_META[role].short} · Vào portal</span></span>
+      {!compact && <ArrowUpRight className="size-3.5 shrink-0 text-teal-200" />}
+    </Link>
+  );
+}
 
 export function PublicSiteNav() {
   return (
@@ -26,9 +50,7 @@ export function PublicSiteNav() {
               {links.map(({ href, label }) => <Link key={href} href={href} className="block rounded-xl px-3 py-2.5 text-sm text-white/70 hover:bg-white/[0.06] hover:text-white">{label}</Link>)}
             </div>
           </details>
-          <Link href="/login" className="inline-flex h-10 items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-sm font-semibold text-white transition hover:border-teal-300/40 hover:bg-white/[0.08]">
-            Đăng nhập <ArrowRight className="size-4 text-teal-300" />
-          </Link>
+          <AccountEntry />
         </div>
       </nav>
     </header>
@@ -41,7 +63,7 @@ export function PublicSiteFooter() {
       <div className="mx-auto flex max-w-7xl flex-col gap-4 px-5 py-7 text-xs text-white/45 sm:flex-row sm:items-center sm:justify-between sm:px-8">
         <Link href="/" className="flex items-center gap-2 font-semibold text-white/75"><Code2 className="size-4 text-teal-300" /> codespace</Link>
         <span>Nền tảng luyện lập trình & chấm code trực tuyến</span>
-        <Link href="/login" className="transition hover:text-teal-200">Đăng nhập <span aria-hidden="true">→</span></Link>
+        <AccountEntry compact />
       </div>
     </footer>
   );

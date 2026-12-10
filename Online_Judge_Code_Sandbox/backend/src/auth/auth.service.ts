@@ -206,7 +206,7 @@ export class AuthService {
         activeTenant = tenant;
         activeRoles = [Role.SA, Role.TA, Role.PS, Role.PR, Role.CT];
       } else {
-        throw new ForbiddenException(`User is not a member of tenant "${requestedSlug}"`);
+        throw new ForbiddenException(`Tài khoản của bạn chưa thuộc tổ chức "${requestedSlug}". Hãy chọn đúng tổ chức hoặc liên hệ quản trị viên để được cấp quyền.`);
       }
     } else if (activeMemberships.length > 0) {
       const first = activeMemberships[0];
@@ -320,7 +320,7 @@ export class AuthService {
     });
 
     if (!membership && !currentUser.isSuperAdmin) {
-      throw new ForbiddenException(`You are not a member of tenant "${tenant.slug}"`);
+      throw new ForbiddenException(`Bạn chưa là thành viên của tổ chức "${tenant.slug}". Hãy liên hệ quản trị viên để được cấp quyền.`);
     }
 
     const roles = currentUser.isSuperAdmin

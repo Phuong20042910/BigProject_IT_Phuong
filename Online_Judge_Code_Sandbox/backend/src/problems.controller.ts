@@ -80,26 +80,26 @@ export class AdminProblemsController {
 
   @Get(':id')
   @Roles(Role.PS, Role.PR, Role.TA, Role.SA)
-  getDraft(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.getDraft(id);
+  getDraft(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.service.getDraft(id, user);
   }
 
   @Put(':id')
   @Roles(Role.PS, Role.TA, Role.SA)
-  replace(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProblemDto) {
-    return this.service.update(id, dto);
+  replace(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProblemDto, @CurrentUser() user: AuthUser) {
+    return this.service.update(id, dto, user);
   }
 
   @Patch(':id')
   @Roles(Role.PS, Role.TA, Role.SA)
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProblemDto) {
-    return this.service.update(id, dto);
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProblemDto, @CurrentUser() user: AuthUser) {
+    return this.service.update(id, dto, user);
   }
 
   @Post(':id/subtasks')
   @Roles(Role.PS, Role.TA, Role.SA)
-  addSubtask(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateSubtaskDto) {
-    return this.service.addSubtask(id, dto);
+  addSubtask(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateSubtaskDto, @CurrentUser() user: AuthUser) {
+    return this.service.addSubtask(id, dto, user);
   }
 
   @Delete(':id/subtasks/:subtaskId')
@@ -107,20 +107,21 @@ export class AdminProblemsController {
   deleteSubtask(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('subtaskId', ParseUUIDPipe) subtaskId: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.deleteSubtask(id, subtaskId);
+    return this.service.deleteSubtask(id, subtaskId, user);
   }
 
   @Post(':id/test-cases')
   @Roles(Role.PS, Role.TA, Role.SA)
-  addTest(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateTestCaseDto) {
-    return this.service.addTest(id, dto);
+  addTest(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateTestCaseDto, @CurrentUser() user: AuthUser) {
+    return this.service.addTest(id, dto, user);
   }
 
   @Get(':id/test-cases')
   @Roles(Role.PS, Role.PR, Role.TA, Role.SA)
-  tests(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.tests(id);
+  tests(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.service.tests(id, user);
   }
 
   @Put(':id/test-cases/:testCaseId')
@@ -129,8 +130,9 @@ export class AdminProblemsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Param('testCaseId', ParseUUIDPipe) testCaseId: string,
     @Body() dto: UpdateTestCaseDto,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.updateTest(id, testCaseId, dto);
+    return this.service.updateTest(id, testCaseId, dto, user);
   }
 
   @Delete(':id/test-cases/:testCaseId')
@@ -138,26 +140,27 @@ export class AdminProblemsController {
   deleteTest(
     @Param('id', ParseUUIDPipe) id: string,
     @Param('testCaseId', ParseUUIDPipe) testCaseId: string,
+    @CurrentUser() user: AuthUser,
   ) {
-    return this.service.deleteTest(id, testCaseId);
+    return this.service.deleteTest(id, testCaseId, user);
   }
 
   @Post(':id/verify-solution')
   @Roles(Role.PS, Role.PR, Role.TA, Role.SA)
-  verifySolution(@Param('id', ParseUUIDPipe) id: string, @Body() dto: VerifySolutionDto) {
-    return this.service.verifySolution(id, dto);
+  verifySolution(@Param('id', ParseUUIDPipe) id: string, @Body() dto: VerifySolutionDto, @CurrentUser() user: AuthUser) {
+    return this.service.verifySolution(id, dto, user);
   }
 
   @Put(':id/reference-solution')
   @Roles(Role.PS, Role.TA, Role.SA)
-  saveReferenceSolution(@Param('id', ParseUUIDPipe) id: string, @Body() dto: VerifySolutionDto) {
-    return this.service.saveReferenceSolution(id, dto);
+  saveReferenceSolution(@Param('id', ParseUUIDPipe) id: string, @Body() dto: VerifySolutionDto, @CurrentUser() user: AuthUser) {
+    return this.service.saveReferenceSolution(id, dto, user);
   }
 
   @Post(':id/submit-review')
   @Roles(Role.PS, Role.TA, Role.SA)
-  submitForReview(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.submitForReview(id);
+  submitForReview(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.service.submitForReview(id, user);
   }
 
   @Post(':id/review')
@@ -182,14 +185,14 @@ export class AdminProblemsController {
 
   @Patch(':id/publish')
   @Roles(Role.PS, Role.PR, Role.TA, Role.SA)
-  publishPatch(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.publish(id);
+  publishPatch(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.service.publish(id, user);
   }
 
   @Post(':id/publish')
   @Roles(Role.PS, Role.PR, Role.TA, Role.SA)
-  publishPost(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.publish(id);
+  publishPost(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.service.publish(id, user);
   }
 }
 

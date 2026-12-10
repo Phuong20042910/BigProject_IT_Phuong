@@ -31,6 +31,11 @@ export const LIFECYCLE_META: Record<
     label: "Hết giờ",
     description: "Khóa cổng nộp bài tự động, tổng hợp nhật ký giám sát & chuẩn bị đối soát.",
   },
+  CANCELLED: {
+    short: "CANCELLED",
+    label: "Đã hủy",
+    description: "Kỳ thi đã bị hủy.",
+  },
   SYSTEM_REJUDGE: {
     short: "REJUDGE",
     label: "Chấm đối soát",

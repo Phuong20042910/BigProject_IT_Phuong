@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
   ChevronDown,
@@ -30,7 +30,7 @@ function isPathActive(pathname: string, href: string) {
 
 function BrandLogo({ isAdminArea }: { isAdminArea: boolean }) {
   return (
-    <Link href="/problems" className="flex shrink-0 items-center gap-2">
+    <Link href="/" className="flex shrink-0 items-center gap-2">
       <Code2 className="size-6 stroke-[2.2] text-primary" />
       <span className="text-[19px] font-bold tracking-tight text-fg">codespace</span>
       {isAdminArea && (
@@ -105,9 +105,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [tenantOpen, setTenantOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [authActionError, setAuthActionError] = useState<string | null>(null);
+  const logoutInProgress = useRef(false);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) router.replace("/login");
+    if (!isLoading && !isAuthenticated && !logoutInProgress.current) router.replace("/login");
   }, [isAuthenticated, isLoading, router]);
 
   useEffect(() => {
@@ -271,7 +272,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         ))}
                       </div>
                     )}
-                    <button type="button" onClick={() => { closeMenus(); void logout().catch(() => undefined).finally(() => router.replace("/login")); }} className="flex w-full items-center gap-2 border-t border-line px-2.5 py-2 text-left text-xs font-medium text-danger hover:bg-danger/8">
+                    <button type="button" onClick={() => { closeMenus(); logoutInProgress.current = true; void logout().catch(() => undefined).finally(() => router.replace("/")); }} className="flex w-full items-center gap-2 border-t border-line px-2.5 py-2 text-left text-xs font-medium text-danger hover:bg-danger/8">
                       <LogOut className="size-3.5" /> Đăng xuất
                     </button>
                   </div>

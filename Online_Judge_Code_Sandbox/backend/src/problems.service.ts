@@ -135,10 +135,11 @@ export class ProblemsService {
     return items;
   }
 
-  async listAdmin(user?: AuthUser, status?: ProblemStatus) {
+  async listAdmin(user: AuthUser, status?: ProblemStatus) {
     const where: Prisma.ProblemWhereInput = {};
     if (status) where.status = status;
-    if (user?.tenantId && !user.isSuperAdmin) {
+    if (!user.isSuperAdmin) {
+      if (!user.tenantId) return [];
       where.tenantId = user.tenantId;
     }
 
@@ -228,7 +229,7 @@ export class ProblemsService {
     };
   }
 
-  async getDraft(id: string) {
+  async getDraft(id: string, user: AuthUser) {
     const problem = await this.db.problem.findUnique({
       where: { id },
       include: {
@@ -243,9 +244,7 @@ export class ProblemsService {
         testCases: { orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }] },
       },
     });
-    if (!problem) {
-      throw new NotFoundException('Problem not found');
-    }
+    if (!problem || !this.hasTenantAccess(problem, user)) throw new NotFoundException('Problem not found');
     return problem;
   }
 
@@ -255,7 +254,7 @@ export class ProblemsService {
       where: { id },
       select: { id: true, tenantId: true, status: true },
     });
-    if (!problem || (user.tenantId && !user.isSuperAdmin && problem.tenantId !== user.tenantId)) {
+    if (!problem || !this.hasTenantAccess(problem, user)) {
       throw new NotFoundException('Problem not found');
     }
     if (problem.status !== ProblemStatus.DRAFT) {
@@ -281,9 +280,9 @@ export class ProblemsService {
     return { id, deleted: true };
   }
 
-  async update(id: string, dto: UpdateProblemDto) {
+  async update(id: string, dto: UpdateProblemDto, user: AuthUser) {
     const existing = await this.db.problem.findUnique({ where: { id } });
-    if (!existing) throw new NotFoundException('Problem not found');
+    if (!existing || !this.hasTenantAccess(existing, user)) throw new NotFoundException('Problem not found');
 
     if (existing.status !== ProblemStatus.DRAFT && existing.status !== ProblemStatus.REJECTED) {
       throw new ConflictException(`Cannot edit problem in status "${existing.status}". Only DRAFT or REJECTED can be edited.`);
@@ -328,8 +327,8 @@ export class ProblemsService {
   // Subtasks (IOI Scoring)
   // =========================================================
 
-  async addSubtask(problemId: string, dto: CreateSubtaskDto) {
-    const problem = await this.assertEditableProblem(problemId);
+  async addSubtask(problemId: string, dto: CreateSubtaskDto, user: AuthUser) {
+    const problem = await this.assertEditableProblem(problemId, user);
     const count = await this.db.subtask.count({ where: { problemId: problem.id } });
     return this.db.subtask.create({
       data: {
@@ -342,8 +341,8 @@ export class ProblemsService {
     });
   }
 
-  async deleteSubtask(problemId: string, subtaskId: string) {
-    await this.assertEditableProblem(problemId);
+  async deleteSubtask(problemId: string, subtaskId: string, user: AuthUser) {
+    await this.assertEditableProblem(problemId, user);
     const existing = await this.db.subtask.findFirst({ where: { id: subtaskId, problemId } });
     if (!existing) throw new NotFoundException('Subtask not found');
     await this.db.subtask.delete({ where: { id: subtaskId } });
@@ -354,8 +353,8 @@ export class ProblemsService {
   // Test Cases (Sample & Hidden)
   // =========================================================
 
-  async addTest(problemId: string, dto: CreateTestCaseDto) {
-    await this.assertEditableProblem(problemId);
+  async addTest(problemId: string, dto: CreateTestCaseDto, user: AuthUser) {
+    await this.assertEditableProblem(problemId, user);
 
     if (dto.subtaskId) {
       const st = await this.db.subtask.findFirst({ where: { id: dto.subtaskId, problemId } });
@@ -379,17 +378,17 @@ export class ProblemsService {
     return created;
   }
 
-  async tests(problemId: string) {
-    const exists = await this.db.problem.findUnique({ where: { id: problemId }, select: { id: true } });
-    if (!exists) throw new NotFoundException('Problem not found');
+  async tests(problemId: string, user: AuthUser) {
+    const problem = await this.db.problem.findUnique({ where: { id: problemId }, select: { id: true, tenantId: true } });
+    if (!problem || !this.hasTenantAccess(problem, user)) throw new NotFoundException('Problem not found');
     return this.db.testCase.findMany({
       where: { problemId },
       orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
     });
   }
 
-  async updateTest(problemId: string, testCaseId: string, dto: UpdateTestCaseDto) {
-    await this.assertEditableProblem(problemId);
+  async updateTest(problemId: string, testCaseId: string, dto: UpdateTestCaseDto, user: AuthUser) {
+    await this.assertEditableProblem(problemId, user);
     const existing = await this.db.testCase.findFirst({ where: { id: testCaseId, problemId } });
     if (!existing) throw new NotFoundException('Test case not found');
 
@@ -406,8 +405,8 @@ export class ProblemsService {
     return updated;
   }
 
-  async deleteTest(problemId: string, testCaseId: string) {
-    await this.assertEditableProblem(problemId);
+  async deleteTest(problemId: string, testCaseId: string, user: AuthUser) {
+    await this.assertEditableProblem(problemId, user);
     const existing = await this.db.testCase.findFirst({ where: { id: testCaseId, problemId } });
     if (!existing) throw new NotFoundException('Test case not found');
 
@@ -430,8 +429,8 @@ export class ProblemsService {
   // Reference Solution Verification (uses Flow 3 Sandbox)
   // =========================================================
 
-  async saveReferenceSolution(problemId: string, dto: VerifySolutionDto) {
-    const problem = await this.assertEditableProblem(problemId);
+  async saveReferenceSolution(problemId: string, dto: VerifySolutionDto, user: AuthUser) {
+    const problem = await this.assertEditableProblem(problemId, user);
     if (!isLanguageAllowed(dto.language, problem.allowedLanguages)) {
       throw new BadRequestException(`Language "${dto.language}" is not allowed for this problem`);
     }
@@ -447,14 +446,14 @@ export class ProblemsService {
     });
   }
 
-  async verifySolution(problemId: string, dto: VerifySolutionDto) {
+  async verifySolution(problemId: string, dto: VerifySolutionDto, user: AuthUser) {
     const problem = await this.db.problem.findUnique({
       where: { id: problemId },
       include: {
         testCases: { orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }] },
       },
     });
-    if (!problem) throw new NotFoundException('Problem not found');
+    if (!problem || !this.hasTenantAccess(problem, user)) throw new NotFoundException('Problem not found');
     if (problem.status !== ProblemStatus.DRAFT && problem.status !== ProblemStatus.REJECTED) {
       throw new ConflictException(`Only DRAFT or REJECTED problems can be verified (current: ${problem.status})`);
     }
@@ -542,8 +541,8 @@ export class ProblemsService {
   // Review & Publish Workflow
   // =========================================================
 
-  async submitForReview(problemId: string) {
-    const problem = await this.assertEditableProblem(problemId);
+  async submitForReview(problemId: string, user: AuthUser) {
+    const problem = await this.assertEditableProblem(problemId, user);
     await this.validateReadyForPublish(problem.id, problem.scoringType);
 
     return this.db.problem.update({
@@ -555,12 +554,9 @@ export class ProblemsService {
     });
   }
 
-  async review(problemId: string, dto: ReviewProblemDto, reviewer?: AuthUser) {
+  async review(problemId: string, dto: ReviewProblemDto, reviewer: AuthUser) {
     const problem = await this.db.problem.findUnique({ where: { id: problemId } });
-    if (
-      !problem ||
-      (reviewer && !reviewer.isSuperAdmin && (!reviewer.tenantId || problem.tenantId !== reviewer.tenantId))
-    ) throw new NotFoundException('Problem not found');
+    if (!problem || !this.hasTenantAccess(problem, reviewer)) throw new NotFoundException('Problem not found');
     if (problem.status !== ProblemStatus.IN_REVIEW) {
       throw new ConflictException(`Problem must be IN_REVIEW to be reviewed (current: ${problem.status})`);
     }
@@ -576,7 +572,7 @@ export class ProblemsService {
       data: {
         status: nextStatus,
         reviewComment: dto.comment ?? null,
-        reviewerId: reviewer && !reviewer.viaApiKey ? reviewer.userId : null,
+        reviewerId: !reviewer.viaApiKey ? reviewer.userId : null,
       },
     });
   }
@@ -733,10 +729,10 @@ export class ProblemsService {
     });
   }
 
-  async publish(problemId: string) {
+  async publish(problemId: string, user: AuthUser) {
     return this.db.$transaction(async (tx) => {
       const problem = await tx.problem.findUnique({ where: { id: problemId } });
-      if (!problem) throw new NotFoundException('Problem not found');
+      if (!problem || !this.hasTenantAccess(problem, user)) throw new NotFoundException('Problem not found');
       if (problem.status === ProblemStatus.PUBLISHED) {
         throw new ConflictException('Problem is already published');
       }
@@ -765,9 +761,13 @@ export class ProblemsService {
     });
   }
 
-  private async assertEditableProblem(problemId: string) {
+  private hasTenantAccess(problem: { tenantId: string | null }, user: AuthUser) {
+    return user.isSuperAdmin || Boolean(user.tenantId && problem.tenantId === user.tenantId);
+  }
+
+  private async assertEditableProblem(problemId: string, user: AuthUser) {
     const problem = await this.db.problem.findUnique({ where: { id: problemId } });
-    if (!problem) throw new NotFoundException('Problem not found');
+    if (!problem || !this.hasTenantAccess(problem, user)) throw new NotFoundException('Problem not found');
     if (problem.status !== ProblemStatus.DRAFT && problem.status !== ProblemStatus.REJECTED) {
       throw new ConflictException(`Only DRAFT or REJECTED problems can be modified (current: ${problem.status})`);
     }

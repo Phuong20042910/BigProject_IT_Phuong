@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, Code2, Cpu, Lock, ShieldCheck, Sparkles, X } from "lucide-react";
 import { useApp } from "@/context/app-context";
@@ -74,10 +75,10 @@ export default function LoginPage() {
     <div className="flex min-h-screen flex-col items-center justify-center bg-bg p-4 md:p-8">
       <div className="w-full max-w-5xl">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <Link href="/" aria-label="Về Trang chủ Codespace" className="flex items-center gap-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
             <Code2 className="size-6 stroke-[2.2] text-primary" />
             <span className="text-xl font-bold tracking-tight text-fg">codespace</span>
-          </div>
+          </Link>
 
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-muted">Tổ chức:</span>

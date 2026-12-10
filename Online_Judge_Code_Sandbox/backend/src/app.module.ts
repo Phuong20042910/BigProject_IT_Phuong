@@ -5,10 +5,12 @@ import { PrismaService } from './prisma.service';
 import { AdminProblemsController, ProblemVisibilityRequestsController, ProblemsController } from './problems.controller';
 import { ProblemsService } from './problems.service';
 import { ProgrammingLanguagesController } from './programming-languages.controller';
+import { ContestsController } from './contests.controller';
+import { ContestsService } from './contests.service';
 
 @Module({
   imports: [AuthModule, JudgeModule],
-  controllers: [ProblemsController, AdminProblemsController, ProblemVisibilityRequestsController, ProgrammingLanguagesController],
-  providers: [ProblemsService, PrismaService],
+  controllers: [ProblemsController, AdminProblemsController, ProblemVisibilityRequestsController, ProgrammingLanguagesController, ContestsController],
+  providers: [ProblemsService, ContestsService, PrismaService],
 })
 export class AppModule {}

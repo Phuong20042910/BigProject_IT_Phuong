@@ -77,6 +77,7 @@ const CONTEST_TONE: Record<ContestStatus, Tone> = {
   RUNNING: "success",
   FROZEN: "warning",
   ENDED: "neutral",
+  CANCELLED: "danger",
   SYSTEM_REJUDGE: "accent",
   FINALIZED: "primary",
 };
