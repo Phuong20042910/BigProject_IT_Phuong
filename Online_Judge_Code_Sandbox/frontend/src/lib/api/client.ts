@@ -93,8 +93,9 @@ export async function apiFetch<T>(
   }
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string; code?: string };
-    throw new ApiError(res.status, body.message || `HTTP ${res.status}`, body.code);
+    const body = (await res.json().catch(() => ({}))) as { message?: string | string[]; code?: string };
+    const message = Array.isArray(body.message) ? body.message.join(" · ") : body.message;
+    throw new ApiError(res.status, message || `HTTP ${res.status}`, body.code);
   }
 
   return (await res.json()) as T;

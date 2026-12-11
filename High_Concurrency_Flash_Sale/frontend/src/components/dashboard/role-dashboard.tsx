@@ -4,7 +4,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Activity, ChevronDown, ClipboardList, DoorOpen, Gauge, LayoutDashboard, LogOut, QrCode, Scale, ShieldCheck, Tag, Ticket, UserRound, Wallet } from "lucide-react";
-import { CUSTOMER_DASHBOARD, PROFILE_ROUTES } from "@/features/auth/demo-auth";
+import { CUSTOMER_DASHBOARD, PROFILE_ROUTES, canOpenDashboard } from "@/features/auth/demo-auth";
 import { useFlash } from "@/context/flash-context";
 import type { UserRole } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -63,6 +63,18 @@ export function RoleDashboard({ role, children }: { role: UserRole; children: Re
     window.addEventListener("hashchange", syncHash);
     return () => window.removeEventListener("hashchange", syncHash);
   }, [pathname]);
+
+  if (!user || !canOpenDashboard(user.role, role)) {
+    return (
+      <section className="mx-auto my-8 max-w-lg space-y-3 rounded-2xl border border-line bg-surface p-5">
+        <h1 className="text-xl font-bold text-fg">{dashboard.title}</h1>
+        <p className="text-sm text-muted">{user ? "Tài khoản hiện tại không có quyền mở khu vực này." : "Đăng nhập để mở khu vực này."}</p>
+        <Link href={user ? PROFILE_ROUTES[user.role] : "/login?next=" + encodeURIComponent(pathname)} className="inline-flex min-h-11 items-center rounded-xl bg-primary px-4 text-sm font-semibold text-white">
+          {user ? "Về hồ sơ của tôi" : "Đăng nhập"}
+        </Link>
+      </section>
+    );
+  }
 
   return (
     <div className="mx-auto grid w-full max-w-[92rem] items-start gap-4 px-4 py-5 sm:gap-6 sm:py-7 xl:grid-cols-[14rem_minmax(0,1fr)] 2xl:grid-cols-[16rem_minmax(0,1fr)]">

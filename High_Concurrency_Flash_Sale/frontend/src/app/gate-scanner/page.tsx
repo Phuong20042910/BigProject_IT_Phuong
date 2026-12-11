@@ -140,6 +140,7 @@ export default function StadiumGateScannerPage() {
             {/* 4 Simulation Trigger Buttons */}
             <div className="grid gap-2.5 sm:grid-cols-2">
               <button
+                disabled={scanningAnim}
                 onClick={() => triggerScan("VALID_OWN")}
                 className="btn-shimmer flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-400 to-cyan-400 p-3.5 text-xs font-black text-slate-950 shadow-lg"
               >
@@ -148,6 +149,7 @@ export default function StadiumGateScannerPage() {
               </button>
 
               <button
+                disabled={scanningAnim}
                 onClick={() => triggerScan("EXPIRED_SCREENSHOT")}
                 className="flex items-center justify-center gap-2 rounded-2xl border border-rose-400/40 bg-rose-500/20 p-3.5 text-xs font-bold text-rose-200 hover:bg-rose-500/30"
               >
@@ -156,6 +158,7 @@ export default function StadiumGateScannerPage() {
               </button>
 
               <button
+                disabled={scanningAnim}
                 onClick={() => triggerScan("DUPLICATE_ENTRY")}
                 className="flex items-center justify-center gap-2 rounded-2xl border border-amber-400/40 bg-amber-500/20 p-3.5 text-xs font-bold text-amber-200 hover:bg-amber-500/30"
               >
@@ -164,6 +167,7 @@ export default function StadiumGateScannerPage() {
               </button>
 
               <button
+                disabled={scanningAnim}
                 onClick={() => triggerScan("FORGED_HMAC")}
                 className="flex items-center justify-center gap-2 rounded-2xl border border-fuchsia-400/40 bg-fuchsia-500/20 p-3.5 text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-500/30"
               >

@@ -1,5 +1,9 @@
 "use client";
 
+import { APP_ENV } from "@/lib/config/env";
+import { LiveScreen } from "@/components/live/live-workspace";
+
+
 import { useMemo, useRef, useState } from "react";
 import {
   Building2,
@@ -68,6 +72,10 @@ function ToggleSwitch({
 }
 
 export default function TenantAdminPage() {
+  return <DemoPage />;
+}
+
+function DemoPage() {
   const { tenant, setTenantSlug } = useApp();
   const { toast } = useToast();
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import { PROBLEMS } from "@/lib/mock/problems";
 import { SUBMISSIONS } from "@/lib/mock/judge";
-import { type Difficulty, DIFFICULTY_LABEL } from "@/lib/types";
+import { useLiveSession } from "@/components/live/live-session";
+import type { LiveProblem } from "@/lib/api/live-api";
+import { type Difficulty, DIFFICULTY_LABEL, type Problem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { DifficultyBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,8 @@ type DifficultyFilter = "ALL" | Difficulty;
 type CatalogTab = "ALL" | "UNSOLVED" | "SOLVED" | "SAVED";
 
 export function ProblemsCatalog() {
+  const { session, api } = useLiveSession();
+  const [liveProblems, setLiveProblems] = useState<Problem[] | null>(null);
   const [query, setQuery] = useState("");
   const [difficulty, setDifficulty] = useState<DifficultyFilter>("ALL");
   const [activeTab, setActiveTab] = useState<CatalogTab>("ALL");
@@ -32,27 +36,67 @@ export function ProblemsCatalog() {
   const [savedIds, setSavedIds] = useState<string[]>(["P001", "P003"]);
   const [page, setPage] = useState(1);
 
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    api<LiveProblem[]>("/problems")
+      .then((items) => {
+        if (!active || !Array.isArray(items) || items.length === 0) return;
+        const mapped: Problem[] = items.map((p, idx) => ({
+          id: p.id,
+          slug: p.slug || `problem-${idx + 1}`,
+          title: p.title,
+          difficulty: (p.difficulty === "EASY" || p.difficulty === "MEDIUM" || p.difficulty === "HARD"
+            ? p.difficulty
+            : "MEDIUM") as Difficulty,
+          tags: ["Backend Live"],
+          acceptanceRate: 65,
+          timeLimitMs: p.timeLimitMs ?? 1000,
+          memoryLimitMb: p.memoryLimitMb ?? 256,
+          scoringType: p.scoringType || "ACM",
+          visibility: (p.visibility === "PUBLIC" ? "PUBLIC" : "TENANT_ONLY") as Problem["visibility"],
+          status: (p.status === "PUBLISHED" ? "PUBLISHED" : "DRAFT") as Problem["status"],
+          author: session.user.fullName,
+          statement: p.statement ?? "",
+          inputSpec: p.inputDescription ?? "",
+          outputSpec: p.outputDescription ?? "",
+          constraints: p.constraints ?? "",
+          samples: (p.testCases ?? [])
+            .filter((t) => t.visibility === "SAMPLE")
+            .map((t) => ({ input: t.input, output: t.output })),
+          hiddenTestCount: (p.testCases ?? []).filter((t) => t.visibility === "HIDDEN").length,
+        }));
+        setLiveProblems(mapped);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [session, api]);
+
+  const problemList = liveProblems ?? PROBLEMS;
+
   const stats = useMemo(() => {
-    const total = PROBLEMS.length;
-    const solved = PROBLEMS.filter((p) => p.myStatus === "AC").length;
+    const total = problemList.length;
+    const solved = problemList.filter((p) => p.myStatus === "AC").length;
     const acSubs = SUBMISSIONS.filter((s) => s.verdict === "AC").length;
     const subRate = SUBMISSIONS.length > 0 ? ((acSubs / SUBMISSIONS.length) * 100).toFixed(1).replace(".", ",") : "76,4";
     return { total, solved, acSubs, subRate };
-  }, []);
+  }, [problemList]);
 
   const tagCounts = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const p of PROBLEMS) {
+    for (const p of problemList) {
       for (const t of p.tags) {
         counts.set(t, (counts.get(t) ?? 0) + 1);
       }
     }
     return Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  }, []);
+  }, [problemList]);
 
   const filteredProblems = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return PROBLEMS.filter((p) => {
+    return problemList.filter((p) => {
       if (difficulty !== "ALL" && p.difficulty !== difficulty) return false;
       if (selectedTag !== "ALL" && !p.tags.includes(selectedTag)) return false;
 

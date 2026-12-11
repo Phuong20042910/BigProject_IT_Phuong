@@ -57,3 +57,16 @@ export function customerDestination(fallback: string) {
   }
   return fallback;
 }
+
+export function canOpenDashboard(role: UserRole, dashboard: UserRole) {
+  return role === dashboard || (role === "ORGANIZER_ADMIN" && dashboard === "GATEKEEPER");
+}
+
+export function loginDestination(role: UserRole, fallback: string) {
+  if (role === "CUSTOMER") return customerDestination(fallback);
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (next === "/checkin" || next === "/gate-scanner") return next;
+  if (role === "GATEKEEPER" && next === "/checkin/profile") return next;
+  if (role === "ORGANIZER_ADMIN" && next && /^\/admin(?:\/(?:campaigns(?:\/new)?|profile|reconciliation|stress-test|webhooks))?$/.test(next)) return next;
+  return fallback;
+}

@@ -6,7 +6,6 @@ import {
   History,
   LayoutDashboard,
   type LucideIcon,
-  Medal,
   Radar,
   Server,
   ShieldAlert,
@@ -68,7 +67,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/problems", title: "Bài tập", icon: BookOpen, group: "Học tập & Thi đấu", roles: ["CT", "PS"] },
   { href: "/submissions", title: "Lịch sử nộp bài", icon: History, group: "Học tập & Thi đấu", roles: ["CT"] },
   { href: "/contests", title: "Kỳ thi", icon: Trophy, group: "Học tập & Thi đấu", roles: ["CT", "PS", "PR", "TA"] },
-  { href: "/contests/icpc-mock-2026/scoreboard", title: "Bảng xếp hạng", icon: Medal, group: "Học tập & Thi đấu", roles: ["CT", "PR", "TA"] },
 
   { href: "/setter", title: "Soạn đề & Test case", icon: FilePenLine, group: "Ra đề", roles: ["PS"] },
 

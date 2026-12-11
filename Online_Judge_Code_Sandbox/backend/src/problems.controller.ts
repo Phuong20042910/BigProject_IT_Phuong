@@ -1,8 +1,12 @@
 import {
   Body,
+  CanActivate,
   Controller,
   Delete,
+  ExecutionContext,
   Get,
+  Injectable,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Patch,
@@ -14,7 +18,8 @@ import {
 import { ProblemDifficulty, ProblemStatus, Role, ScoringType } from '@prisma/client';
 import { CurrentUser, Roles } from './auth/auth.decorators';
 import { JwtAuthGuard, OptionalJwtAuthGuard, RolesGuard } from './auth/auth.guards';
-import type { AuthUser } from './auth/auth.types';
+import type { AuthenticatedRequest, AuthUser } from './auth/auth.types';
+import { PrismaService } from './prisma.service';
 import {
   CreateProblemDto,
   CreateSubtaskDto,
@@ -46,16 +51,32 @@ export class ProblemsController {
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.service.getPublic(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  get(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser | undefined) {
+    return this.service.getPublic(id, user);
   }
 }
 
 /**
  * Flow 2: Problem Authoring, Subtasks, Test Cases, Verify Solution & Review/Publish
  */
+@Injectable()
+export class ProblemTenantGuard implements CanActivate {
+  constructor(private readonly db: PrismaService) {}
+
+  async canActivate(context: ExecutionContext) {
+    const req = context.switchToHttp().getRequest<AuthenticatedRequest & { params?: { id?: string } }>();
+    const id = req.params?.id;
+    if (!id || req.user?.isSuperAdmin) return true;
+    if (!req.user?.tenantId || !await this.db.problem.findFirst({
+      where: { id, tenantId: req.user.tenantId }, select: { id: true },
+    })) throw new NotFoundException('Problem not found');
+    return true;
+  }
+}
+
 @Controller('admin/problems')
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, ProblemTenantGuard)
 export class AdminProblemsController {
   constructor(private readonly service: ProblemsService) {}
 

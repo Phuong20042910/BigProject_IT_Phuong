@@ -1,5 +1,9 @@
 "use client";
 
+import { useApp } from "@/context/app-context";
+import { useMockRecord } from "@/lib/mock/contest-session";
+import { MockTestRevision } from "@/components/contest/mock-test-revision";
+
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -16,7 +20,6 @@ import {
   Layers,
   Play,
   Plus,
-  RefreshCw,
   Save,
   Send,
   ShieldCheck,
@@ -27,8 +30,8 @@ import {
 } from "lucide-react";
 import { Badge, ProblemStatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { Callout, Progress, Table } from "@/components/ui/misc";
+import { Card, CardBody } from "@/components/ui/card";
+import { Callout, Table } from "@/components/ui/misc";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -101,15 +104,16 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
   const [uploadingZip, setUploadingZip] = useState(false);
   const [zipUploaded, setZipUploaded] = useState(false);
 
-  const [rejudgeRunning, setRejudgeRunning] = useState(false);
-  const [rejudgeCount, setRejudgeCount] = useState(0);
-  const [rejudgeDone, setRejudgeDone] = useState(false);
 
   // Bước 4: Special Judge (Checker)
-  const [checkerKind, setCheckerKind] = useState<CheckerKind>(
-    problem.id === "P002" ? "SPECIAL_JUDGE" : "IGNORE_WS",
+  const { tenant } = useApp();
+  const [savedChecker, setSavedChecker] = useMockRecord<{ kind: CheckerKind; code: string } | null>(
+    `checker:${tenant.slug}:${problem.id}`, null,
   );
-  const [checkerCode, setCheckerCode] = useState(TESTLIB_CHECKER_PREVIEW);
+  const [checkerDraft, setCheckerDraft] = useState<{ kind: CheckerKind; code: string } | null>(null);
+  const [checkerVerified, setCheckerVerified] = useState(false);
+  const checkerKind = checkerDraft?.kind ?? savedChecker?.kind ?? (problem.id === "P002" ? "SPECIAL_JUDGE" : "EXACT");
+  const checkerCode = checkerDraft?.code ?? savedChecker?.code ?? TESTLIB_CHECKER_PREVIEW;
 
   // Bước 5: Benchmark & Gửi duyệt
   const [benchmarkRunning, setBenchmarkRunning] = useState(false);
@@ -118,13 +122,11 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
   const [preChecks, setPreChecks] = useState<boolean[]>([true, true, true]);
 
   const uploadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const rejudgeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const benchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     return () => {
       if (uploadTimerRef.current) clearTimeout(uploadTimerRef.current);
-      if (rejudgeTimerRef.current) clearInterval(rejudgeTimerRef.current);
       if (benchTimerRef.current) clearInterval(benchTimerRef.current);
     };
   }, []);
@@ -193,33 +195,6 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
         tone: "success",
       });
     }, 650);
-  }
-
-  function handleStartBulkRejudge() {
-    if (rejudgeRunning) return;
-    if (rejudgeTimerRef.current) clearInterval(rejudgeTimerRef.current);
-    setRejudgeRunning(true);
-    setRejudgeDone(false);
-    setRejudgeCount(0);
-
-    let current = 0;
-    rejudgeTimerRef.current = setInterval(() => {
-      current = Math.min(150, current + 25);
-      setRejudgeCount(current);
-      if (current >= 150) {
-        if (rejudgeTimerRef.current) {
-          clearInterval(rejudgeTimerRef.current);
-          rejudgeTimerRef.current = null;
-        }
-        setRejudgeRunning(false);
-        setRejudgeDone(true);
-        toast({
-          title: "Hoàn tất Chấm lại 150 bài nộp (Hàng đợi LOW)",
-          description: "37 bài đổi từ WA → AC sau khi vá Test #12. Bảng xếp hạng đã tự động cập nhật!",
-          tone: "success",
-        });
-      }
-    }, 280);
   }
 
   function handleRunBenchmark() {
@@ -982,62 +957,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                 </Table>
               </div>
 
-              {/* Bảng điều khiển Bulk Re-judge */}
-              <Card className="border-warning/40 bg-warning/5">
-                <CardHeader
-                  icon={<RefreshCw className={cn(rejudgeRunning && "animate-spin")} />}
-                  title="Chấm lại hàng loạt (Bulk Re-judge) sau khi cập nhật Test #12"
-                  description="Tình huống nghiệp vụ: Phát hiện Test #12 bị lỗi đáp án .out → Đẩy 150 bài nộp cũ vào hàng đợi ưu tiên THẤP (LOW Priority Queue)"
-                  action={
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      disabled={rejudgeRunning}
-                      onClick={handleStartBulkRejudge}
-                    >
-                      <RefreshCw className="size-3.5" />
-                      {rejudgeRunning
-                        ? `Đang chấm lại (${rejudgeCount}/150)...`
-                        : rejudgeDone
-                          ? "Chạy lại Bulk Re-judge"
-                          : "Chấm lại 150 bài nộp (Queue LOW)"}
-                    </Button>
-                  }
-                />
-                <CardBody className="space-y-3">
-                  <p className="text-xs leading-relaxed text-muted">
-                    Tác vụ Re-judge được định tuyến riêng sang <b>Hàng đợi ưu tiên THẤP (LOW)</b> để tuyệt đối không làm nghẽn luồng nộp bài trực tiếp (<b>HIGH</b>) của các phòng thi đang diễn ra.
-                  </p>
-
-                  {(rejudgeRunning || rejudgeDone) && (
-                    <div className="space-y-2 rounded-xl border border-line bg-card p-3.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-fg">
-                          {rejudgeRunning
-                            ? "Worker Pool đang chấm đối soát lại 150 bài nộp lịch sử..."
-                            : "✓ Đã hoàn tất đối soát toàn bộ 150 bài nộp!"}
-                        </span>
-                        <span className="font-mono text-muted">{rejudgeCount} / 150 bài</span>
-                      </div>
-                      <Progress
-                        value={rejudgeCount}
-                        max={150}
-                        tone={rejudgeDone ? "success" : "warning"}
-                      />
-                      {rejudgeDone && (
-                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/35 bg-success/12 px-3 py-2 text-xs text-success">
-                          <span className="font-semibold">
-                            ✓ Kết quả Re-judge: 37 bài đổi từ WA → AC, bảng xếp hạng đã cập nhật!
-                          </span>
-                          <span className="font-mono text-[11px]">
-                            113 bài giữ nguyên · 0 lỗi Sandbox
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </CardBody>
-              </Card>
+              <MockTestRevision problem={problem} checkerReady={Boolean(savedChecker) && !checkerDraft} checkerDirty={Boolean(checkerDraft)} />
             </div>
           )}
 
@@ -1073,7 +993,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                         type="radio"
                         name="checkerKind"
                         checked={selected}
-                        onChange={() => setCheckerKind(opt.id)}
+                        onChange={() => { setCheckerDraft({ kind: opt.id, code: checkerCode }); setCheckerVerified(false); }}
                         className="mt-1 size-4 accent-primary"
                       />
                       <div className="min-w-0 flex-1">
@@ -1105,23 +1025,28 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() =>
-                      toast({
-                        title: "Biên dịch Checker thành công (g++ -O2 -std=c++20)",
-                        description: "Binary checker_spj (142 KB) đã sẵn sàng chạy trong Sandbox chấm điểm.",
-                        tone: "success",
-                      })
-                    }
+                    onClick={() => {
+                      const valid = checkerKind !== "SPECIAL_JUDGE" || Boolean(checkerCode.trim());
+                      setCheckerVerified(valid);
+                      toast({ title: valid ? "Kiểm tra checker mock thành công" : "Mã checker đang trống",
+                        tone: valid ? "success" : "warning" });
+                    }}
                   >
                     <ShieldCheck className="size-3.5" />
                     Kiểm tra biên dịch Checker
                   </Button>
+                  <Button size="sm" disabled={!checkerVerified || !checkerDraft} onClick={() => {
+                    setSavedChecker(() => checkerDraft);
+                    setCheckerDraft(null);
+                    setCheckerVerified(false);
+                    toast({ title: "Đã lưu checker. Xem tab Test case để tái chấm.", tone: "success" });
+                  }}>Lưu checker</Button>
                 </div>
                 <div className="p-3">
                   <textarea
                     rows={16}
                     value={checkerCode}
-                    onChange={(e) => setCheckerCode(e.target.value)}
+                    onChange={(e) => { setCheckerDraft({ kind: checkerKind, code: e.target.value }); setCheckerVerified(false); }}
                     disabled={checkerKind !== "SPECIAL_JUDGE"}
                     aria-label="Mã nguồn C++ Special Judge"
                     className={cn(

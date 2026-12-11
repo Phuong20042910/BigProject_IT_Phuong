@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { PROBLEMS, STARTER_CODE } from "@/lib/mock/problems";
 import { SUBMISSIONS } from "@/lib/mock/judge";
+import { isOpen, phaseAt, useMockContests, useMockNow } from "@/lib/mock/contest-session";
 import {
   DIFFICULTY_LABEL,
   LANGUAGES,
@@ -31,6 +32,7 @@ import {
 import { formatHMS } from "@/lib/utils";
 import { APP_ENV } from "@/lib/config/env";
 import { useApp } from "@/context/app-context";
+import { useLiveSession } from "@/components/live/live-session";
 import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -67,15 +69,27 @@ const FILE_EXT: Record<Language, string> = {
   node20: "main.js",
 };
 
-export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?: Contest }) {
+export function IdeWorkspace({ problem, contest, secondsLeft, onContestSubmit, onLargePaste, onPlayback, contestHistory }: {
+  problem: Problem;
+  contest?: Contest;
+  secondsLeft?: number;
+  contestHistory?: Submission[];
+  onLargePaste?: (lines: number) => void;
+  onPlayback?: (code: string, language: Language, event?: "Run" | "Submit") => void;
+  onContestSubmit?: (submission: Submission, failAt: number, delayMs: number) => void;
+}) {
   const router = useRouter();
   const { userName, tenant } = useApp();
+  const { session, api } = useLiveSession();
+  const { contests } = useMockContests(tenant.slug);
+  const now = useMockNow();
   const { toast } = useToast();
 
   const [mode, setMode] = useState<IdeMode>(contest ? "contest" : "practice");
   const [contestSeconds, setContestSeconds] = useState<number>(
     contest ? Math.min(INITIAL_CONTEST_SECONDS, contest.durationMinutes * 60) : INITIAL_CONTEST_SECONDS,
   );
+  const aiPanelRef = useRef<HTMLDivElement>(null);
   const [leftTab, setLeftTab] = useState<LeftPanelTab>("statement");
   const [notes, setNotes] = useState<string>("");
 
@@ -97,20 +111,20 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
   const submissionSeqRef = useRef<number>(784600);
 
   const activeContestId = contest?.id ?? "icpc-mock-2026";
-  const aiTutorLocked = mode === "contest" || !tenant.features.aiTutor;
+  const activeExam = contests.some((item) => now && item.problemIds.includes(problem.id) &&
+    (item.registrations?.includes(userName) || item.entrants?.includes(userName)) && isOpen(phaseAt(item, now)));
+  const aiTutorLocked = mode === "contest" || !tenant.features.aiTutor || activeExam;
 
   const getDraftKey = useCallback(
     (lang: Language) =>
-      `cj.draft:${tenant.slug}:${contest?.id ?? "practice"}:${problem.id}:${lang}`,
-    [tenant.slug, contest?.id, problem.id],
+      `cj.draft:${tenant.slug}:${userName}:${contest?.id ?? "practice"}:${problem.id}:${lang}`,
+    [tenant.slug, userName, contest?.id, problem.id],
   );
 
   useEffect(() => {
     const saved = localStorage.getItem(getDraftKey(language));
-    if (saved !== null) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCode(saved);
-    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setCode(saved ?? STARTER_CODE[language] ?? "");
   }, [getDraftKey, language]);
 
   const clearAllTimers = useCallback(() => {
@@ -125,42 +139,31 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
   }, [clearAllTimers]);
 
   useEffect(() => {
-    if (mode !== "contest") return;
+    if (mode !== "contest" || secondsLeft !== undefined) return;
     const interval = setInterval(() => {
       setContestSeconds((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(interval);
-  }, [mode]);
-
-  useEffect(() => {
-    if (mode !== "contest") return;
-    const handleWindowBlur = () => {
-      toast({
-        title: "TAB_SWITCH đã được ghi nhận",
-        description: "Sự kiện rời cửa sổ thi đã gửi về Proctoring Telemetry.",
-        tone: "warning",
-      });
-    };
-    window.addEventListener("blur", handleWindowBlur);
-    return () => window.removeEventListener("blur", handleWindowBlur);
-  }, [mode, toast]);
+  }, [mode, secondsLeft]);
 
   const problemSubmissions = useMemo(() => {
-    const historical = SUBMISSIONS.filter((s) => s.problemId === problem.id);
-    return [...sessionSubmissions, ...historical];
-  }, [problem.id, sessionSubmissions]);
+    const historical = contestHistory ?? SUBMISSIONS.filter((s) => s.problemId === problem.id);
+    const known = new Set(sessionSubmissions.map((item) => item.id));
+    return [...sessionSubmissions, ...historical.filter((item) => !known.has(item.id))];
+  }, [problem.id, sessionSubmissions, contestHistory]);
 
   const lastVerdict: Verdict | undefined =
     sessionSubmissions[0]?.verdict ??
     (problem.myStatus && problem.myStatus !== "TRIED" ? problem.myStatus : problemSubmissions[0]?.verdict);
 
-  const isContestExpired = mode === "contest" && contestSeconds === 0;
+  const isContestExpired = mode === "contest" && (secondsLeft ?? contestSeconds) <= 0;
   const isBusy =
     execution.kind === "running-sample" ||
     (execution.kind === "submitting" && execution.phase !== "DONE");
 
   const handleCodeChange = (nextCode: string) => {
     setCode(nextCode);
+    onPlayback?.(nextCode, language);
     localStorage.setItem(getDraftKey(language), nextCode);
     setDraftSavedAt(
       new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
@@ -204,8 +207,66 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
 
   const handleRunSample = () => {
     clearAllTimers();
+    onPlayback?.(code, language, "Run");
     setConsoleTab("result");
     setExecution({ kind: "running-sample" });
+
+    if (session) {
+      const sample =
+        selectedSampleIdx >= 0
+          ? problem.samples[selectedSampleIdx]
+          : undefined;
+      const stdin = selectedSampleIdx === -1 ? customInput : (sample?.input ?? problem.samples[0]?.input ?? "");
+      api<{ verdict: string; stdout?: string; stderr?: string; timeMs?: number; compileError?: string }>(
+        "/judge/run",
+        "POST",
+        { language, sourceCode: code, stdin },
+      )
+        .then((res) => {
+          if (res.verdict === "CE" || res.compileError) {
+            setExecution({
+              kind: "sample-done",
+              verdict: "CE",
+              compileError: res.compileError || res.stderr || "Compile Error",
+              cases: [],
+            });
+            return;
+          }
+          const actualOut = (res.stdout ?? "").trim();
+          const expectedOut = sample?.output?.trim();
+          const passed = expectedOut !== undefined ? actualOut === expectedOut : res.verdict === "AC" || !res.stderr;
+          setExecution({
+            kind: "sample-done",
+            verdict: (res.verdict as Verdict) || (passed ? "AC" : "WA"),
+            cases: [
+              {
+                label: selectedSampleIdx === -1 ? "Custom Input" : `Test ${selectedSampleIdx + 1}`,
+                input: stdin,
+                stdout: res.stdout || res.stderr || "",
+                expected: sample?.output,
+                passed,
+                timeMs: res.timeMs ?? 12,
+              },
+            ],
+          });
+        })
+        .catch((err) => {
+          setExecution({
+            kind: "sample-done",
+            verdict: "RE",
+            cases: [
+              {
+                label: "Backend Judge",
+                input: stdin,
+                stdout: err instanceof Error ? err.message : "Lỗi gọi /api/v1/judge/run",
+                passed: false,
+                timeMs: 0,
+              },
+            ],
+          });
+        });
+      return;
+    }
 
     const t = setTimeout(() => {
       if (simulatedVerdict === "CE") {
@@ -278,8 +339,17 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
       tests: initialTests,
     });
 
+    onPlayback?.(code, language, "Submit");
     const submittedIso = new Date().toISOString();
-    const nextSubId = String(++submissionSeqRef.current);
+    const nextSubId = contest ? crypto.randomUUID() : String(++submissionSeqRef.current);
+    const isAcm = (contest?.scoringType ?? problem.scoringType) === "ACM_ICPC";
+    const failAt = simulatedVerdict === "AC" ? totalTests + 1 : getDeterministicFailTest(simulatedVerdict, totalTests);
+    const stopAt = isAcm && simulatedVerdict !== "AC" ? failAt : totalTests;
+    onContestSubmit?.({
+      id: nextSubId, problemId: problem.id, problemTitle: problem.title,
+      contestId: contest?.id, userName, language, verdict: simulatedVerdict,
+      submittedAt: submittedIso, sourceCode: code, totalTests,
+    }, failAt, simulatedVerdict === "CE" ? 400 : 800 + stopAt * 350);
 
     if (simulatedVerdict === "CE") {
       const ceTimer = setTimeout(() => {
@@ -325,13 +395,6 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
       timersRef.current.push(ceTimer);
       return;
     }
-
-    const isAcm = problem.scoringType === "ACM_ICPC";
-    const failAt =
-      simulatedVerdict === "AC"
-        ? totalTests + 1
-        : getDeterministicFailTest(simulatedVerdict, totalTests);
-    const stopAt = isAcm && simulatedVerdict !== "AC" ? failAt : totalTests;
 
     const startRunningTimer = setTimeout(() => {
       setExecution((prev) =>
@@ -434,7 +497,7 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
             description:
               simulatedVerdict === "AC"
                 ? `Xuất sắc! Vượt qua toàn bộ ${totalTests}/${totalTests} test ẩn (${finalTimeMs} ms).`
-                : `Dừng tại test #${failAt}/${totalTests}. Xem gợi ý từ AI Tutor bên phải.`,
+                : `Dừng tại test #${failAt}/${totalTests}. ${aiTutorLocked ? "" : "Xem gợi ý từ AI Tutor bên phải."}`,
             tone:
               simulatedVerdict === "AC"
                 ? "success"
@@ -460,7 +523,7 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
             </span>
             <Badge tone={isContestExpired ? "danger" : "warning"} className="font-mono">
               <Clock className="size-3" />
-              {isContestExpired ? "Hết giờ" : formatHMS(contestSeconds)}
+              {isContestExpired ? "Hết giờ" : formatHMS(secondsLeft ?? contestSeconds)}
             </Badge>
             {contest && (
               <div className="flex items-center gap-1">
@@ -572,7 +635,9 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
       </div>
 
       {/* 3-Column IDE Workspace (Statement | Dark Editor + Console | AI Tutor) */}
-      <div className="grid items-start gap-4 xl:grid-cols-[340px_1fr_340px]">
+      {mode === "practice" && activeExam &&
+        <p role="status" className="rounded border border-warning p-3">AI Tutor tạm khóa vì bài này thuộc kỳ thi bạn đang tham gia.</p>}
+      <div className={!aiTutorLocked ? "grid items-start gap-4 xl:grid-cols-[340px_1fr_340px]" : "grid items-start gap-4 xl:grid-cols-[340px_1fr]"}>
         {/* COLUMN 1: Problem Statement / Submissions / Notes */}
         <Card className="flex min-h-[660px] flex-col overflow-hidden">
           <Tabs<LeftPanelTab>
@@ -664,7 +729,8 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
               language={getLanguageMonaco(language)}
               value={code}
               onChange={handleCodeChange}
-              contestMode={mode === "contest"}
+              onLargePaste={onLargePaste}
+              readOnly={isContestExpired}
             />
 
             {/* Dark Editor Footer */}
@@ -685,13 +751,13 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
               customInput={customInput}
               onCustomInputChange={setCustomInput}
               execution={execution}
-              onAskAiTutor={() => {}}
+              onAskAiTutor={aiTutorLocked ? undefined : () => aiPanelRef.current?.scrollIntoView({ block: "nearest" })}
             />
           </Card>
         </div>
 
         {/* COLUMN 3: Dedicated AI Tutor Panel (matches Figma Screen 2) */}
-        <Card className="flex min-h-[660px] flex-col overflow-hidden">
+        {!aiTutorLocked && <div ref={aiPanelRef}><Card className="flex min-h-[660px] flex-col overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
             <div className="flex items-center gap-2">
               {aiTutorLocked ? (
@@ -715,11 +781,11 @@ export function IdeWorkspace({ problem, contest }: { problem: Problem; contest?:
               language={language}
               code={code}
               lastVerdict={lastVerdict}
-              contestMode={mode === "contest"}
+              contestMode={false}
               onSwitchToPractice={() => setMode("practice")}
             />
           </div>
-        </Card>
+        </Card></div>}
       </div>
 
       {/* Slim Bottom Sandbox Status Bar (matches Figma Screen 2) */}

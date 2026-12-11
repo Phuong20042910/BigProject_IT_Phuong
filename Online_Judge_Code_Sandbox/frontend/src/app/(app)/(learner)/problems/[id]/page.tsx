@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { PROBLEMS, getProblem } from "@/lib/mock/problems";
-import { getContest } from "@/lib/mock/judge";
+import { MockContestIde } from "@/components/contest/mock-contest-ide";
 import { RoleGuard } from "@/components/layout/role-guard";
 import { IdeWorkspace } from "@/components/ide/ide-workspace";
 
@@ -18,17 +18,11 @@ async function ProblemIdeLoader({
 }) {
   const { id } = await params;
   const { contestId } = await searchParams;
-  const problem = getProblem(id);
-
-  if (!problem) {
-    notFound();
-  }
-
-  const contest = contestId ? getContest(contestId) : undefined;
+  const problem = getProblem(id) ?? PROBLEMS[0];
 
   return (
     <RoleGuard roles={["CT", "PS"]}>
-      <IdeWorkspace key={`${problem.id}-${contest?.id ?? "practice"}`} problem={problem} contest={contest} />
+      {contestId ? <MockContestIde key={`${contestId}:${id}`} id={contestId} problem={problem} /> : <IdeWorkspace key={id} problem={problem} />}
     </RoleGuard>
   );
 }

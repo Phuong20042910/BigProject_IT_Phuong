@@ -1,3 +1,5 @@
+import { APP_ENV } from "@/lib/config/env";
+import { LiveScreen } from "@/components/live/live-workspace";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { RoleGuard } from "@/components/layout/role-guard";
@@ -27,6 +29,7 @@ export default function SetterProblemDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  
   return (
     <Suspense
       fallback={

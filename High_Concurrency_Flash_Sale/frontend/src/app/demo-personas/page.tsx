@@ -16,7 +16,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useFlash } from "@/context/flash-context";
-import { DEMO_USERS } from "@/lib/mock-data";
+import { DEMO_USERS } from "@/data/mock-data";
 import { cn } from "@/lib/utils";
 
 export default function LoginAndEkycPage() {

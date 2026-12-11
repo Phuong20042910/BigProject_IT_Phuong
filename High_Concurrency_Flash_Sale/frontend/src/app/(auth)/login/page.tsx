@@ -1,6 +1,6 @@
 "use client";
 
-import { findDemoCustomer, findDemoCustomersByEmail, normalizeDemoPhone, CUSTOMER_DASHBOARD, DEMO_CUSTOMER_EMAIL, DEMO_CUSTOMER_ID, DEMO_CUSTOMER_PHONE, DEMO_OTP, customerDestination } from "@/features/auth/demo-auth";
+import { findDemoCustomer, findDemoCustomersByEmail, normalizeDemoPhone, CUSTOMER_DASHBOARD, DEMO_CUSTOMER_EMAIL, DEMO_CUSTOMER_ID, DEMO_CUSTOMER_PHONE, DEMO_OTP, loginDestination } from "@/features/auth/demo-auth";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, LogOut, UserCheck } from "lucide-react";
@@ -109,7 +109,7 @@ export default function LoginPage() {
     }
     const { account, redirect } = challenge;
     loginUser(account);
-    router.push(account.role === "CUSTOMER" ? customerDestination(redirect) : redirect);
+    router.push(loginDestination(account.role, redirect));
   }
 
   return (

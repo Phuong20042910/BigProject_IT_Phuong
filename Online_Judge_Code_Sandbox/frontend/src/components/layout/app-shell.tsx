@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useApp } from "@/context/app-context";
-import { APP_ENV } from "@/lib/config/env";
+import { useLiveSession } from "@/components/live/live-session";
 import { navForRole, ROLE_HOME, ROLE_META } from "@/lib/nav";
 import type { ViewRole } from "@/lib/types";
 import { TENANTS } from "@/lib/mock/tenants";
@@ -49,6 +49,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { role, setRole, userName, tenant, setTenantSlug, theme, toggleTheme } = useApp();
+  const { session, changeTenant, logout } = useLiveSession();
+  const displayName = session?.user.fullName ?? userName;
+  const displayTenantShort = session?.tenant?.shortName ?? tenant.shortName;
 
   const [mobileOpen, setMobileOpen] = useState(false);
   const [adminMenuOpen, setAdminMenuOpen] = useState(false);
@@ -171,19 +174,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 onClick={() => {
-                  if (!APP_ENV.IS_DEMO_MODE) return;
                   setTenantOpen((o) => !o);
                   setAdminMenuOpen(false);
                   setUserMenuOpen(false);
                 }}
-                className={cn(
-                  "flex h-8 items-center gap-1.5 rounded-lg bg-surface px-3 text-xs font-medium text-muted transition-colors",
-                  APP_ENV.IS_DEMO_MODE && "cursor-pointer hover:bg-elevated hover:text-fg",
-                )}
+                className="flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-surface px-3 text-xs font-medium text-muted transition-colors hover:bg-elevated hover:text-fg"
               >
                 <span className="size-2 rounded-full bg-primary" />
                 <span>
-                  Gói {tenant.plan} · {tenant.shortName}
+                  Gói {tenant.plan} · {displayTenantShort}
                 </span>
               </button>
 
@@ -198,6 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       type="button"
                       onClick={() => {
                         setTenantSlug(t.slug);
+                        if (session) void changeTenant(t.slug).catch(() => undefined);
                         setTenantOpen(false);
                       }}
                       className={cn(
@@ -253,56 +253,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }}
                 className="flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-fg transition-colors hover:bg-surface"
               >
-                <span className="max-w-[130px] truncate">{userName}</span>
+                <span className="max-w-[130px] truncate">{displayName}</span>
                 <ChevronDown className="size-3.5 text-muted" />
               </button>
 
               {userMenuOpen && (
                 <div className="absolute top-11 right-0 z-50 w-64 animate-fade-in rounded-2xl border border-line bg-card p-2 shadow-xl shadow-black/10">
                   <div className="border-b border-line px-2.5 pb-2">
-                    <div className="text-xs font-semibold text-fg">{userName}</div>
+                    <div className="text-xs font-semibold text-fg">{displayName}</div>
                     <div className="text-[11px] text-muted">
                       Vai trò hiện tại: <span className="font-medium text-primary">{ROLE_META[role].short}</span>
                     </div>
                   </div>
 
-                  {APP_ENV.IS_DEMO_MODE && (
-                    <div className="py-1.5">
-                      <div className="px-2.5 py-1 text-[10px] font-semibold tracking-wider text-subtle uppercase">
-                        Chuyển vai trò (Demo RBAC)
-                      </div>
-                      {(Object.keys(ROLE_META) as ViewRole[]).map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => {
-                            setRole(r);
-                            setUserMenuOpen(false);
-                            router.push(ROLE_HOME[r]);
-                          }}
-                          className={cn(
-                            "flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors",
-                            role === r
-                              ? "bg-primary/10 font-semibold text-primary"
-                              : "text-muted hover:bg-surface hover:text-fg",
-                          )}
-                        >
-                          <span>{ROLE_META[r].name}</span>
-                          {role === r && <span className="size-1.5 rounded-full bg-primary" />}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
                   <div className="border-t border-line pt-1.5">
-                    <Link
-                      href="/login"
-                      onClick={closeAllMenus}
-                      className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger/8"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeAllMenus();
+                        void logout().finally(() => router.replace("/login"));
+                      }}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-danger transition-colors hover:bg-danger/8"
                     >
                       <LogOut className="size-3.5" />
                       Đăng xuất / Đổi tài khoản
-                    </Link>
+                    </button>
                   </div>
                 </div>
               )}

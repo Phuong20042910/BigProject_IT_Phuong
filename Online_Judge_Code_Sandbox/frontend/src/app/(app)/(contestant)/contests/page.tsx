@@ -1,9 +1,13 @@
 "use client";
 
+import { APP_ENV } from "@/lib/config/env";
+import { LiveScreen } from "@/components/live/live-workspace";
+
+
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import {
-  ArrowRight,
   CalendarClock,
   Clock,
   Eye,
@@ -13,7 +17,6 @@ import {
   ShieldCheck,
   Snowflake,
   Sparkles,
-  Terminal,
   Trophy,
   Users,
   X,
@@ -27,10 +30,10 @@ import { Callout, PageHeader } from "@/components/ui/misc";
 import { Segmented } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { useApp } from "@/context/app-context";
-import { CONTESTS } from "@/lib/mock/judge";
+import { phaseAt, useMockContests, useMockNow } from "@/lib/mock/contest-session";
 import { PROBLEMS } from "@/lib/mock/problems";
 import { formatDurationVi, formatIsoDateTime } from "@/lib/scoring";
-import { CONTEST_LIFECYCLE, type Contest, type ScoringType } from "@/lib/types";
+import { type Contest, type ScoringType } from "@/lib/types";
 import { cn, formatNumber } from "@/lib/utils";
 
 type ContestFilter = "all" | "active" | "upcoming" | "past";
@@ -47,6 +50,10 @@ function matchesFilter(contest: Contest, filter: ContestFilter): boolean {
 }
 
 export default function ContestsPage() {
+  return <DemoPage />;
+}
+
+function DemoPage() {
   return (
     <RoleGuard roles={["CT", "PS", "PR", "TA"]}>
       <ContestsContent />
@@ -55,13 +62,14 @@ export default function ContestsPage() {
 }
 
 function ContestsContent() {
-  const { role } = useApp();
+  const { role, tenant } = useApp();
+  const router = useRouter();
+  const now = useMockNow();
+  const { contests, update } = useMockContests(tenant.slug);
   const { toast } = useToast();
 
   const [filter, setFilter] = useState<ContestFilter>("all");
-  const [createdContests, setCreatedContests] = useState<Contest[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
-  const seqRef = useRef(1);
 
   // State biểu mẫu tạo kỳ thi mới
   const [title, setTitle] = useState("");
@@ -69,17 +77,17 @@ function ContestsContent() {
     "Kỳ thi kiểm tra năng lực thuật toán trên môi trường Docker Sandbox cô lập.",
   );
   const [scoringType, setScoringType] = useState<ScoringType>("ACM_ICPC");
-  const [startDate, setStartDate] = useState("2026-12-28");
+  const [startDate, setStartDate] = useState("");
   const [startTime, setStartTime] = useState("08:30");
   const [durationMinutes, setDurationMinutes] = useState(150);
   const [freezeMinutes, setFreezeMinutes] = useState(45);
-  const [selectedProblemIds, setSelectedProblemIds] = useState<string[]>(["P001", "P002", "P004"]);
+  const [selectedProblemIds, setSelectedProblemIds] = useState<string[]>(["P001", "P004", "P006"]);
   const [proctoring, setProctoring] = useState(true);
   const [codePlayback, setCodePlayback] = useState(false);
 
   const canCreate = role === "PS" || role === "TA" || role === "ALL";
-  const allContests = [...createdContests, ...CONTESTS];
-  const createdIds = new Set(createdContests.map((c) => c.id));
+  const allContests = contests.map((contest) => phaseAt(contest, now))
+    .filter((contest) => role !== "CT" || contest.status !== "DRAFT");
   const filtered = allContests.filter((c) => matchesFilter(c, filter));
 
   const activeCount = allContests.filter((c) => matchesFilter(c, "active")).length;
@@ -90,6 +98,17 @@ function ContestsContent() {
     setSelectedProblemIds((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
+  }
+
+  function reorderProblem(id: string, direction: number) {
+    setSelectedProblemIds((current) => {
+      const index = current.indexOf(id);
+      const other = index + direction;
+      if (index < 0 || other < 0 || other >= current.length) return current;
+      const next = [...current];
+      [next[index], next[other]] = [next[other], next[index]];
+      return next;
+    });
   }
 
   function handleCreateSubmit(e: React.FormEvent) {
@@ -112,14 +131,22 @@ function ContestsContent() {
       return;
     }
 
-    const seq = seqRef.current++;
+    if (!startDate || !startTime || !Number.isFinite(durationMinutes) || durationMinutes < 1 ||
+        !Number.isFinite(freezeMinutes) || freezeMinutes < 0 || freezeMinutes >= durationMinutes) {
+      toast({ title: "Kiểm tra lịch và thời lượng đóng băng", tone: "warning" });
+      return;
+    }
+    if (scoringType === "IOI" && selectedProblemIds.some((id) => !PROBLEMS.find((problem) => problem.id === id)?.subtasks?.length)) {
+      toast({ title: "Chọn các bài có subtask cho kỳ thi IOI", tone: "warning" });
+      return;
+    }
     const newContest: Contest = {
-      id: `draft-contest-${seq}`,
+      id: crypto.randomUUID(),
       title: cleanTitle,
       scoringType,
       status: "DRAFT",
       startsAt: `${startDate}T${startTime}:00+07:00`,
-      durationMinutes: Math.max(30, durationMinutes),
+      durationMinutes: durationMinutes,
       freezeMinutes: Math.max(0, Math.min(durationMinutes, freezeMinutes)),
       participants: 0,
       problemIds: selectedProblemIds,
@@ -129,7 +156,8 @@ function ContestsContent() {
         description.trim() || "Kỳ thi nháp vừa tạo trong phiên làm việc hiện tại.",
     };
 
-    setCreatedContests((prev) => [newContest, ...prev]);
+    update(newContest, () => newContest);
+    router.push(`/contests/${newContest.id}`);
     setFilter("all");
     setModalOpen(false);
     setTitle("");
@@ -142,21 +170,6 @@ function ContestsContent() {
     });
   }
 
-  function advanceLocalContestStatus(id: string) {
-    setCreatedContests((prev) =>
-      prev.map((c) => {
-        if (c.id !== id) return c;
-        const idx = CONTEST_LIFECYCLE.indexOf(c.status);
-        const nextStatus = CONTEST_LIFECYCLE[(idx + 1) % CONTEST_LIFECYCLE.length];
-        toast({
-          title: `Chuyển trạng thái kỳ thi → ${nextStatus}`,
-          description: `"${c.title}" đã chuyển sang bước ${nextStatus} trong vòng đời kỳ thi.`,
-          tone: "info",
-        });
-        return { ...c, status: nextStatus };
-      }),
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -166,7 +179,10 @@ function ContestsContent() {
         description="Hỗ trợ đồng thời hai thể thức chuẩn quốc tế ACM-ICPC (tính phạt thời gian + đóng băng bảng xếp hạng) và IOI (chấm điểm từng phần theo Subtask), tích hợp giám sát chống gian lận."
         actions={
           canCreate ? (
-            <Button variant="primary" onClick={() => setModalOpen(true)}>
+            <Button variant="primary" onClick={() => {
+              if (!startDate) setStartDate(new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(Date.now() + 86_400_000));
+              setModalOpen(true);
+            }}>
               <Plus className="size-4" />
               ＋ Tạo kỳ thi
             </Button>
@@ -237,12 +253,8 @@ function ContestsContent() {
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           {filtered.map((c) => {
-            const isLocal = createdIds.has(c.id);
-            const firstProblemId = c.problemIds[0] ?? "P001";
-            const detailHref = isLocal ? "/contests/fpt-backend-12" : `/contests/${c.id}`;
-            const scoreboardHref = isLocal
-              ? "/contests/icpc-mock-2026/scoreboard"
-              : `/contests/${c.id}/scoreboard`;
+            const detailHref = `/contests/${c.id}`;
+            const scoreboardHref = `${detailHref}/scoreboard`;
 
             return (
               <Card
@@ -250,7 +262,6 @@ function ContestsContent() {
                 className={cn(
                   "flex flex-col justify-between transition-colors hover:border-line-strong",
                   c.status === "FROZEN" && "border-warning/35",
-                  isLocal && "border-primary/40",
                 )}
               >
                 <CardBody className="flex flex-1 flex-col gap-4 p-5">
@@ -261,7 +272,6 @@ function ContestsContent() {
                       <Badge tone={c.scoringType === "ACM_ICPC" ? "primary" : "info"}>
                         {c.scoringType === "ACM_ICPC" ? "ACM-ICPC" : "IOI · Subtask"}
                       </Badge>
-                      {isLocal && <Badge tone="accent">Mới tạo trong phiên</Badge>}
                     </div>
                     <span className="font-mono text-xs text-subtle">#{c.id}</span>
                   </div>
@@ -338,15 +348,7 @@ function ContestsContent() {
                   <div className="rounded-lg border border-line bg-surface/60 px-3 py-2">
                     <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
                       <span>Tiến trình vòng đời (State Machine)</span>
-                      {isLocal && (
-                        <button
-                          type="button"
-                          onClick={() => advanceLocalContestStatus(c.id)}
-                          className="font-medium text-primary hover:underline"
-                        >
-                          Mô phỏng bước kế tiếp →
-                        </button>
-                      )}
+
                     </div>
                     <ContestLifecycleStepper status={c.status} compact />
                   </div>
@@ -360,25 +362,14 @@ function ContestsContent() {
                           Chi tiết kỳ thi
                         </Button>
                       </Link>
-                      <Link href={scoreboardHref}>
+                      {c.status !== "DRAFT" && c.status !== "SCHEDULED" && role !== "PS" && <Link href={scoreboardHref}>
                         <Button size="sm" variant="outline">
                           <Medal className="size-3.5" />
                           Bảng xếp hạng
                         </Button>
-                      </Link>
+                      </Link>}
                     </div>
-                    <Link href={`/problems/${firstProblemId}`}>
-                      <Button
-                        size="sm"
-                        variant={
-                          c.status === "RUNNING" || c.status === "FROZEN" ? "primary" : "ghost"
-                        }
-                      >
-                        <Terminal className="size-3.5" />
-                        Vào phòng thi
-                        <ArrowRight className="size-3.5" />
-                      </Button>
-                    </Link>
+
                   </div>
                 </CardBody>
               </Card>
@@ -462,7 +453,11 @@ function ContestsContent() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setScoringType("IOI")}
+                    onClick={() => {
+                      setScoringType("IOI");
+                      setSelectedProblemIds((current) => current.filter((id) =>
+                        PROBLEMS.some((problem) => problem.id === id && problem.subtasks?.length)));
+                    }}
                     className={cn(
                       "rounded-xl border p-3 text-left transition-colors",
                       scoringType === "IOI"
@@ -485,7 +480,7 @@ function ContestsContent() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <div className="sm:col-span-2">
                   <label className="label" htmlFor="contest-date">
-                    Ngày & giờ mở đề
+                    Ngày & giờ mở đề (UTC+7)
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -545,7 +540,7 @@ function ContestsContent() {
                   <span className="text-[11px] text-subtle">Tự động gán nhãn A, B, C...</span>
                 </div>
                 <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-line bg-surface p-2.5">
-                  {PROBLEMS.map((p) => {
+                  {PROBLEMS.filter((p) => p.status === "APPROVED" && (scoringType !== "IOI" || p.subtasks?.length)).map((p) => {
                     const checked = selectedProblemIds.includes(p.id);
                     const letterIndex = selectedProblemIds.indexOf(p.id);
                     return (
@@ -583,6 +578,14 @@ function ContestsContent() {
                 </div>
               </div>
 
+              {selectedProblemIds.length > 1 && <div aria-label="Thứ tự bài thi" className="flex flex-wrap gap-2">
+                {selectedProblemIds.map((id, index) => <div key={id} className="flex items-center gap-1 rounded border border-line px-2">
+                  <span>{String.fromCharCode(65 + index)} · {id}</span>
+                  <Button size="sm" variant="ghost" disabled={index === 0} aria-label={`Đưa ${id} lên`} onClick={() => reorderProblem(id, -1)}>↑</Button>
+                  <Button size="sm" variant="ghost" disabled={index === selectedProblemIds.length - 1} aria-label={`Đưa ${id} xuống`} onClick={() => reorderProblem(id, 1)}>↓</Button>
+                </div>)}
+              </div>}
+
               {/* Tùy chọn Giám sát & Code Playback */}
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                 <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-surface p-3 hover:border-line-strong">
@@ -595,7 +598,7 @@ function ContestsContent() {
                   <div>
                     <div className="text-xs font-semibold">Giám sát chống gian lận (Proctoring)</div>
                     <p className="mt-0.5 text-[11px] text-muted">
-                      Ghi nhận sự kiện rời tab, mất tiêu điểm cửa sổ, dán clipboard lớn & đa IP.
+                      Ghi nhận rời tab, mất tiêu điểm, thoát toàn màn hình và dán nhiều dòng.
                     </p>
                   </div>
                 </label>

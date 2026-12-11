@@ -1,5 +1,10 @@
 "use client";
 
+import { APP_ENV } from "@/lib/config/env";
+import { LiveScreen } from "@/components/live/live-workspace";
+
+
+import { MockLiveMonitor } from "@/components/proctor/mock-live-monitor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
@@ -32,6 +37,8 @@ import {
   SIMULATED_WS_ALERTS,
   VIOLATION_META,
 } from "@/lib/mock/admin-data";
+import { useMockContests } from "@/lib/mock/contest-session";
+import { useMockMonitor } from "@/lib/mock/proctor-session";
 import { cn } from "@/lib/utils";
 
 type FilterMode = "ALL" | "RED" | "DUP_IP" | "DISQUALIFIED";
@@ -52,16 +59,39 @@ function statusBadgeTone(status: ProctorCandidate["status"]): Tone {
 }
 
 export default function ProctorPage() {
-  const { userName } = useApp();
+  return <DemoPage />;
+}
+
+function DemoPage() {
+  const { userName, tenant } = useApp();
   const { toast } = useToast();
 
-  const [candidates, setCandidates] = useState<ProctorCandidate[]>(PROCTOR_CANDIDATES);
+  const fixtureId = "icpc-mock-2026";
+  const { contests } = useMockContests(tenant.slug, fixtureId);
+  const finalized = contests.find((contest) => contest.id === fixtureId)?.status === "FINALIZED";
+  const [monitor, saveMonitor] = useMockMonitor(tenant.slug, fixtureId);
+  const candidates = useMemo(() => PROCTOR_CANDIDATES.map((candidate): ProctorCandidate => {
+    const actions = monitor.actions.filter((action) => action.name === candidate.name);
+    const disqualified = actions.find((action) => action.type === "DISQUALIFY");
+    const warnings = actions.filter((action) => action.type === "WARN").length;
+    if (disqualified) return { ...candidate, status: "DISQUALIFIED", disqualifyReason: disqualified.reason };
+    return warnings && candidate.status !== "DISQUALIFIED"
+      ? { ...candidate, status: "WARNED", warningCount: candidate.warningCount + warnings } : candidate;
+  }), [monitor.actions]);
   const [selectedId, setSelectedId] = useState<string>(PROCTOR_CANDIDATES[0].id);
   const [filter, setFilter] = useState<FilterMode>("ALL");
   const [query, setQuery] = useState("");
   const [liveAlerts, setLiveAlerts] = useState<LiveProctorAlert[]>(INITIAL_LIVE_ALERTS);
   const [streamRunning, setStreamRunning] = useState(true);
-  const [auditLogs, setAuditLogs] = useState<ProctorAuditItem[]>([
+  const auditLogs: ProctorAuditItem[] = [
+    ...[...monitor.actions].reverse().flatMap((action): ProctorAuditItem[] => action.type === "WATCH" ? [] : [{
+      id: action.id,
+      time: new Date(action.at).toLocaleTimeString("vi-VN"),
+      actor: action.actor ?? "Giám thị",
+      action: action.type,
+      target: action.name,
+      note: action.reason,
+    }]),
     {
       id: "aud_1",
       time: "09:05:12",
@@ -78,7 +108,7 @@ export default function ProctorPage() {
       target: "Trần Quốc Bảo (20224912)",
       note: "Gửi popup cảnh báo rời cửa sổ thi quá thời gian quy định.",
     },
-  ]);
+  ];
 
   const wsCursorRef = useRef(0);
   const seqRef = useRef(100);
@@ -147,34 +177,11 @@ export default function ProctorPage() {
 
   const handleWarn = (candidateId: string) => {
     const target = candidates.find((c) => c.id === candidateId);
-    if (!target || target.status === "DISQUALIFIED") return;
+    if (!target || finalized || target.status === "DISQUALIFIED") return;
 
-    seqRef.current += 1;
-    const logId = `aud_${seqRef.current}`;
-
-    setCandidates((prev) =>
-      prev.map((c) =>
-        c.id === candidateId
-          ? {
-              ...c,
-              status: "WARNED",
-              warningCount: c.warningCount + 1,
-            }
-          : c,
-      ),
-    );
-
-    setAuditLogs((prev) => [
-      {
-        id: logId,
-        time: "09:31:05",
-        actor: userName,
-        action: "WARN",
-        target: `${target.name} (${target.studentId})`,
-        note: `Đã đẩy popup cảnh báo trực tiếp tới màn hình làm bài (Lần ${target.warningCount + 1}).`,
-      },
-      ...prev,
-    ]);
+    saveMonitor((current) => current.actions.some((action) => action.name === target.name && action.type === "DISQUALIFY")
+      ? current : { ...current, actions: [...current.actions,
+        { id: crypto.randomUUID(), name: target.name, type: "WARN", reason: "Cảnh báo từ giám thị.", at: Date.now(), actor: userName }] });
 
     toast({
       tone: "warning",
@@ -185,39 +192,16 @@ export default function ProctorPage() {
 
   const handleDisqualify = (candidateId: string, reason: string) => {
     const target = candidates.find((c) => c.id === candidateId);
-    if (!target) return;
+    if (!target || finalized || !reason.trim() || target.status === "DISQUALIFIED") return;
 
-    seqRef.current += 1;
-    const logId = `aud_${seqRef.current}`;
-
-    setCandidates((prev) =>
-      prev.map((c) =>
-        c.id === candidateId
-          ? {
-              ...c,
-              status: "DISQUALIFIED",
-              disqualifyReason: reason,
-            }
-          : c,
-      ),
-    );
-
-    setAuditLogs((prev) => [
-      {
-        id: logId,
-        time: "09:31:20",
-        actor: userName,
-        action: "DISQUALIFY",
-        target: `${target.name} (${target.studentId})`,
-        note: reason,
-      },
-      ...prev,
-    ]);
+    saveMonitor((current) => current.actions.some((action) => action.name === target.name && action.type === "DISQUALIFY")
+      ? current : { ...current, actions: [...current.actions,
+        { id: crypto.randomUUID(), name: target.name, type: "DISQUALIFY", reason: reason.trim(), at: Date.now(), actor: userName }] });
 
     toast({
       tone: "danger",
       title: `Đã hủy bài thi của ${target.name}`,
-      description: `POST /api/v1/proctor/sessions/${target.studentId}/disqualify — Đã khóa phiên nộp bài & lưu Audit Log.`,
+      description: "Đã khóa nộp bài và lưu lý do trong phiên mock.",
     });
   };
 
@@ -227,6 +211,7 @@ export default function ProctorPage() {
 
   return (
     <RoleGuard roles={["PR", "TA"]}>
+      <MockLiveMonitor />
       <PageHeader
         eyebrow="Real-time Telemetry · Anti-Cheat"
         title="Giám sát phòng thi — ICPC Mock Contest 2026"
@@ -504,6 +489,7 @@ export default function ProctorPage() {
             candidate={selectedCandidate}
             isDuplicateIp={selectedDuplicates.length > 0}
             duplicatePeerNames={selectedDuplicates}
+            actionsDisabled={finalized}
             onWarn={handleWarn}
             onDisqualify={handleDisqualify}
           />
