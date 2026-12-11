@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import Link from "next/link";
 import {
   ChevronDown,
   ChevronLeft,
   Clock,
+  GripVertical,
   Lock,
   Medal,
   Play,
@@ -27,12 +28,13 @@ import {
 } from "@/lib/types";
 import { formatHMS } from "@/lib/utils";
 import { APP_ENV } from "@/lib/config/env";
+import { judgeApi } from "@/lib/api/services/judge.api";
 import { useApp } from "@/context/app-context";
 import { useToast } from "@/components/ui/toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Segmented, Tabs } from "@/components/ui/tabs";
+import { Tabs } from "@/components/ui/tabs";
 import {
   buildCompileErrorLog,
   buildRuntimeErrorLog,
@@ -46,12 +48,13 @@ import { AiTutorTab } from "./ai-tutor-tab";
 import {
   JudgeConsole,
   type ConsoleTab,
+  type DryRunCaseResult,
+  type DryRunCaseStatus,
   type JudgeExecutionState,
-  type SampleRunItem,
 } from "./judge-console";
 
 type IdeMode = "practice" | "contest";
-type LeftPanelTab = "statement" | "subs" | "notes";
+type LeftPanelTab = "statement" | "subs" | "notes" | "ai";
 
 const SIMULATED_VERDICTS: Verdict[] = ["AC", "WA", "TLE", "RE", "MLE", "CE"];
 const INITIAL_CONTEST_SECONDS = 1 * 3600 + 24 * 60 + 10;
@@ -73,11 +76,11 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
     contest ? Math.min(INITIAL_CONTEST_SECONDS, contest.durationMinutes * 60) : INITIAL_CONTEST_SECONDS,
   );
   const [leftTab, setLeftTab] = useState<LeftPanelTab>("statement");
+  const [problemPaneRatio, setProblemPaneRatio] = useState(0.5);
   const [notes, setNotes] = useState<string>("");
 
   const [language, setLanguage] = useState<Language>("python311");
   const [code, setCode] = useState<string>(() => CODE_TEMPLATES.python311);
-  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [simulatedVerdict, setSimulatedVerdict] = useState<Verdict>("AC");
 
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("sample");
@@ -88,24 +91,33 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
   const [execution, setExecution] = useState<JudgeExecutionState>({ kind: "idle" });
 
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const isResizingRef = useRef(false);
+  const workspaceRef = useRef<HTMLDivElement>(null);
   const submissionSeqRef = useRef<number>(784600);
+  const codeByLanguageRef = useRef<Partial<Record<Language, string>>>({ python311: CODE_TEMPLATES.python311 });
 
-  const activeContestId = contest?.id ?? "icpc-mock-2026";
-  const aiTutorLocked = mode === "contest" || !tenant.features.aiTutor;
-
-  const getDraftKey = useCallback(
-    (lang: Language) =>
-      `cj.draft:v2:${tenant.slug}:${contest?.id ?? "practice"}:${problem.id}:${lang}`,
-    [tenant.slug, contest?.id, problem.id],
-  );
+  const activeContestId = contest?.id ?? "";
 
   useEffect(() => {
-    const saved = localStorage.getItem(getDraftKey(language));
-    if (saved !== null) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCode(saved);
-    }
-  }, [getDraftKey, language]);
+    const scopeKey = contest?.id ?? "practice";
+    const legacyPrefix = `cj.draft:v2:${tenant.slug}:${scopeKey}:${problem.id}:`;
+    const accountScopedSuffix = `:${tenant.slug}:${scopeKey}:${problem.id}:`;
+    const clearPersistedCode = () => {
+      try {
+        for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+          const key = localStorage.key(index);
+          if (key && (key.startsWith(legacyPrefix) || (key.startsWith("cj.draft:v3:") && key.includes(accountScopedSuffix)))) {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Code remains session-only even when browser storage is unavailable.
+      }
+    };
+
+    clearPersistedCode();
+    return clearPersistedCode;
+  }, [contest?.id, problem.id, tenant.slug]);
 
   const clearAllTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -149,24 +161,22 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
     (execution.kind === "submitting" && execution.phase !== "DONE");
 
   const handleCodeChange = (nextCode: string) => {
+    codeByLanguageRef.current[language] = nextCode;
     setCode(nextCode);
-    localStorage.setItem(getDraftKey(language), nextCode);
-    setDraftSavedAt(
-      new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-    );
   };
 
   const handleLanguageChange = (nextLang: Language) => {
+    codeByLanguageRef.current[language] = code;
     setLanguage(nextLang);
-    const saved = localStorage.getItem(getDraftKey(nextLang));
-    setCode(saved ?? CODE_TEMPLATES[nextLang]);
+    const nextCode = codeByLanguageRef.current[nextLang] ?? CODE_TEMPLATES[nextLang];
+    codeByLanguageRef.current[nextLang] = nextCode;
+    setCode(nextCode);
   };
 
   const handleResetCode = () => {
     const starter = CODE_TEMPLATES[language];
+    codeByLanguageRef.current[language] = starter;
     setCode(starter);
-    localStorage.removeItem(getDraftKey(language));
-    setDraftSavedAt(null);
     toast({
       title: "Đã đặt lại code mẫu khởi tạo",
       description: `Khôi phục template mặc định cho ${LANGUAGES.find((l) => l.id === language)?.label}.`,
@@ -175,6 +185,8 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
   };
 
   const handleLoadSubmissionCode = (sourceCode: string, lang: Language) => {
+    codeByLanguageRef.current[language] = code;
+    codeByLanguageRef.current[lang] = sourceCode;
     setLanguage(lang);
     setCode(sourceCode);
     toast({
@@ -191,55 +203,87 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
     toast({ title: "Đã đưa dữ liệu mẫu vào Custom Input", tone: "info" });
   };
 
-  const handleRunSample = () => {
+  const handleStatementResizeStart = (event: PointerEvent<HTMLDivElement>) => {
+    if (!workspaceRef.current) return;
+    isResizingRef.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.preventDefault();
+    handleStatementResizeMove(event);
+  };
+
+  const handleStatementResizeMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (!isResizingRef.current) return;
+    const bounds = workspaceRef.current?.getBoundingClientRect();
+    if (!bounds) return;
+    const nextRatio = (event.clientX - bounds.left - 5) / (bounds.width - 10);
+    setProblemPaneRatio(Math.min(0.68, Math.max(0.32, nextRatio)));
+  };
+
+  const stopStatementResize = () => {
+    isResizingRef.current = false;
+  };
+
+  const adjustProblemPaneRatio = (delta: number) =>
+    setProblemPaneRatio((ratio) => Math.min(0.68, Math.max(0.32, ratio + delta)));
+
+  const handleRunSample = async () => {
     clearAllTimers();
     setConsoleTab("result");
     setExecution({ kind: "running-sample" });
+    try {
+      const runAllTests = selectedSampleIdx >= 0 && problem.samples.length > 0;
+      const result = await judgeApi.runCode({
+        problemId: problem.id,
+        language,
+        sourceCode: code,
+        ...(runAllTests ? { runAllTests: true } : { customInput }),
+      }, { tenantSlug: tenant.slug });
+      const cases: DryRunCaseResult[] = result.cases.map((test) => ({
+        index: test.index,
+        input: test.input,
+        expectedOutput: test.expectedOutput,
+        stdout: test.stdout,
+        stderr: test.stderr,
+        status: test.status === "OK" && test.matched === true
+          ? "AC"
+          : test.status === "OK" && test.matched === false
+            ? "WA"
+            : test.status,
+        timeMs: test.timeMs,
+        memoryKb: test.memoryKb,
+        sandboxMode: test.sandboxMode,
+      }));
 
-    const t = setTimeout(() => {
-      if (simulatedVerdict === "CE") {
-        setExecution({
-          kind: "sample-done",
-          verdict: "CE",
-          compileError: buildCompileErrorLog(language),
-          cases: [],
-        });
-        return;
-      }
-
-      const sampleCases: SampleRunItem[] = problem.samples.map((s, idx) => {
-        const failThisSample = simulatedVerdict === "WA" && idx === problem.samples.length - 1;
-        return {
-          label: `Test ${idx + 1}`,
-          input: s.input,
-          stdout: failThisSample ? "[]" : s.output,
-          expected: s.output,
-          passed: !failThisSample,
-          timeMs: 11 + idx * 4,
-        };
-      });
-
-      const trimmedCustom = customInput.trim();
-      const matchesExistingSample = problem.samples.some((s) => s.input.trim() === trimmedCustom);
-      if (selectedSampleIdx === -1 && trimmedCustom && !matchesExistingSample) {
-        sampleCases.push({
-          label: "Custom Input",
-          input: customInput,
-          stdout: problem.samples[0]?.output ?? "1 2",
-          expected: undefined,
-          passed: true,
-          timeMs: 14,
-        });
-      }
-
+      const failure = cases.find((test) => test.status !== "AC" && test.status !== "WA" && test.status !== "OK");
+      const hasExpectedOutput = cases.some((test) => test.expectedOutput !== undefined);
+      const status: DryRunCaseStatus = failure?.status ?? (hasExpectedOutput
+        ? cases.every((test) => test.status === "AC") ? "AC" : "WA"
+        : cases.every((test) => test.status === "OK") ? "OK" : "SYSTEM_ERROR");
       setExecution({
         kind: "sample-done",
-        verdict: simulatedVerdict,
-        cases: sampleCases,
+        status,
+        cases,
+        timeMs: result.timeMs,
+        memoryKb: Math.max(0, ...cases.map((test) => test.memoryKb)),
+        sandboxMode: cases.find((test) => test.sandboxMode)?.sandboxMode,
       });
-    }, 650);
-
-    timersRef.current.push(t);
+    } catch (cause) {
+      setExecution({
+        kind: "sample-done",
+        status: "SYSTEM_ERROR",
+        cases: [{
+          index: 1,
+          input: selectedSampleIdx >= 0 ? problem.samples[selectedSampleIdx]?.input ?? "" : customInput,
+          stdout: "",
+          stderr: cause instanceof Error ? cause.message : "Không thể kết nối tới Judge Sandbox.",
+          status: "SYSTEM_ERROR",
+          timeMs: 0,
+          memoryKb: 0,
+        }],
+        timeMs: 0,
+        memoryKb: 0,
+      });
+    }
   };
 
   const handleSubmitSolution = () => {
@@ -445,7 +489,7 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/30 bg-danger/6 px-4 py-2.5 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="font-semibold text-danger">
-              ĐANG THI: {contest?.title ?? "ICPC Mock Contest 2026"}
+              ĐANG THI: {contest?.title ?? "Kỳ thi"}
             </span>
             <Badge tone={isContestExpired ? "danger" : "warning"} className="font-mono">
               <Clock className="size-3" />
@@ -504,30 +548,7 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {APP_ENV.IS_DEMO_MODE && !contest && (
-            <Segmented<IdeMode>
-              size="sm"
-              value={mode}
-              onChange={(nextMode) => {
-                setMode(nextMode);
-                if (nextMode === "contest") {
-                  toast({
-                    title: "Đã bật Chế độ đang thi (Proctoring Active)",
-                    description: "AI Tutor bị khóa và hệ thống ghi nhận TAB_SWITCH / LARGE_PASTE.",
-                    tone: "warning",
-                  });
-                }
-              }}
-              items={[
-                { value: "practice", label: "Luyện tập" },
-                { value: "contest", label: "Đang thi" },
-              ]}
-            />
-          )}
-
-          <span className="hidden rounded-lg bg-surface px-2.5 py-1.5 text-xs text-muted sm:inline-block">
-            {draftSavedAt ? `Đã lưu lúc ${draftSavedAt}` : "Đã lưu bản nháp"}
-          </span>
+          {!contest && <Badge tone="primary">Luyện tập</Badge>}
 
           <Button variant="secondary" size="md" onClick={handleRunSample} disabled={isBusy}>
             <Play className="size-3.5" />
@@ -542,13 +563,28 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
             <Upload className="size-3.5" />
             Nộp bài
           </Button>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => setLeftTab("ai")}
+          >
+            <Sparkles className="size-3.5" />
+            AI Tutor
+          </Button>
         </div>
       </div>
 
-      {/* 3-Column IDE Workspace (Statement | Dark Editor + Console | AI Tutor) */}
-      <div className="grid items-start gap-4 xl:grid-cols-[340px_1fr_340px]">
+      {/* LeetCode-style split workspace: statement left, IDE right. */}
+      <div
+        ref={workspaceRef}
+        className="grid items-start gap-4 xl:h-[calc(100vh-17rem)] xl:min-h-[600px] xl:grid-cols-[var(--problem-left-track)_10px_var(--problem-right-track)] xl:gap-0"
+        style={{
+          "--problem-left-track": `${problemPaneRatio}fr`,
+          "--problem-right-track": `${1 - problemPaneRatio}fr`,
+        } as CSSProperties}
+      >
         {/* COLUMN 1: Problem Statement / Submissions / Notes */}
-        <Card className="flex min-h-[660px] flex-col overflow-hidden">
+        <Card className="flex min-h-[660px] flex-col overflow-hidden xl:h-full xl:min-h-0">
           <Tabs<LeftPanelTab>
             value={leftTab}
             onChange={setLeftTab}
@@ -556,9 +592,10 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
               { value: "statement", label: "Đề bài" },
               { value: "subs", label: "Lịch sử nộp" },
               { value: "notes", label: "Ghi chú" },
+              { value: "ai", label: "AI Tutor" },
             ]}
           />
-          <div className="max-h-[610px] flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto">
             {leftTab === "statement" && (
               <ProblemStatementTab problem={problem} onUseCustomInput={handleUseCustomInput} />
             )}
@@ -581,11 +618,59 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
                 />
               </div>
             )}
+            {leftTab === "ai" && (
+              <>
+                <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                  <div className="flex items-center gap-2 text-sm font-semibold">
+                    <Sparkles className="size-4 text-primary" />
+                    AI Tutor
+                  </div>
+                  <Badge tone={mode === "contest" || !tenant.features.aiTutor ? "danger" : "primary"} className="font-mono text-[10px]">
+                    {mode === "contest" || !tenant.features.aiTutor ? "LOCKED" : "BETA"}
+                  </Badge>
+                </div>
+                <AiTutorTab
+                  problem={problem}
+                  language={language}
+                  code={code}
+                  lastVerdict={lastVerdict}
+                  contestMode={mode === "contest"}
+                  onSwitchToPractice={() => setMode("practice")}
+                />
+              </>
+            )}
           </div>
         </Card>
 
+        <div
+          role="separator"
+          aria-label="Thay đổi tỷ lệ giữa đề bài và IDE"
+          aria-orientation="vertical"
+          aria-valuemin={32}
+          aria-valuemax={68}
+          aria-valuenow={Math.round(problemPaneRatio * 100)}
+          tabIndex={0}
+          onPointerDown={handleStatementResizeStart}
+          onPointerMove={handleStatementResizeMove}
+          onPointerUp={stopStatementResize}
+          onPointerCancel={stopStatementResize}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              event.preventDefault();
+              adjustProblemPaneRatio(-0.02);
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault();
+              adjustProblemPaneRatio(0.02);
+            }
+          }}
+          title="Kéo để thay đổi tỷ lệ giữa đề bài và IDE"
+          className="group hidden min-h-[600px] cursor-col-resize touch-none items-center justify-center xl:flex"
+        >
+          <GripVertical className="size-4 text-muted/60 transition-colors group-hover:text-primary group-focus-visible:text-primary" />
+        </div>
+
         {/* COLUMN 2: Dark Slate Monaco Editor + Bottom Run/Judge Console */}
-        <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-3 xl:h-full xl:min-h-0">
           <div className="overflow-hidden rounded-2xl border border-[#1e3142] bg-[#0f1922] shadow-sm">
             {/* Dark Editor Top Bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1d2e3d] bg-[#14222e] px-4 py-2.5">
@@ -594,14 +679,15 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
               <div className="flex items-center gap-2">
                 {APP_ENV.IS_DEMO_MODE && (
                   <select
-                    aria-label="Giả lập verdict"
+                    aria-label="Giả lập kết quả Submit (chỉ dùng trong demo)"
+                    title="Chỉ mô phỏng kết quả nộp bài; nút Chạy thử thực thi code thật trong Sandbox."
                     value={simulatedVerdict}
                     onChange={(e) => setSimulatedVerdict(e.target.value as Verdict)}
                     className="h-7 cursor-pointer rounded-md border border-[#2a4256] bg-[#0f1922] px-2 font-mono text-[11px] font-semibold text-[#5eead4] outline-none"
                   >
                     {SIMULATED_VERDICTS.map((v) => (
                       <option key={v} value={v}>
-                        Mock: {v}
+                        Submit demo: {v}
                       </option>
                     ))}
                   </select>
@@ -644,7 +730,7 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
             {/* Dark Editor Footer */}
             <div className="flex items-center justify-between border-t border-[#1d2e3d] bg-[#14222e] px-4 py-1.5 font-mono text-[11px] text-slate-400">
               <span>{LANGUAGES.find((l) => l.id === language)?.label} · UTF-8</span>
-              <span>Docker Sandbox Isolated</span>
+              <span>Sandbox Isolated</span>
             </div>
           </div>
 
@@ -663,37 +749,6 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
             />
           </Card>
         </div>
-
-        {/* COLUMN 3: Dedicated AI Tutor Panel (matches Figma Screen 2) */}
-        <Card className="flex min-h-[660px] flex-col overflow-hidden">
-          <div className="flex items-center justify-between border-b border-line px-4 py-3.5">
-            <div className="flex items-center gap-2">
-              {aiTutorLocked ? (
-                <Lock className="size-4 text-danger" />
-              ) : (
-                <Sparkles className="size-4 text-primary" />
-              )}
-              <div>
-                <div className="text-sm font-bold text-fg">AI Tutor</div>
-                <div className="text-[11px] text-muted">Hiểu lỗi sai, không chỉ sửa code.</div>
-              </div>
-            </div>
-            <Badge tone={aiTutorLocked ? "danger" : "primary"} className="font-mono text-[10px]">
-              {aiTutorLocked ? "LOCKED" : "BETA"}
-            </Badge>
-          </div>
-
-          <div className="max-h-[600px] flex-1 overflow-y-auto">
-            <AiTutorTab
-              problem={problem}
-              language={language}
-              code={code}
-              lastVerdict={lastVerdict}
-              contestMode={mode === "contest"}
-              onSwitchToPractice={() => setMode("practice")}
-            />
-          </div>
-        </Card>
       </div>
 
       {/* Slim Bottom Sandbox Status Bar (matches Figma Screen 2) */}
