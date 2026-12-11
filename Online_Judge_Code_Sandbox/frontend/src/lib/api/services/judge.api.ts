@@ -10,6 +10,7 @@ export const judgeApi = {
       sourceCode: string;
       customInput?: string;
       sampleIndex?: number;
+      runAllTests?: boolean;
     },
     ctx?: RequestContext,
   ) =>
@@ -23,6 +24,18 @@ export const judgeApi = {
       expectedOutput?: string;
       matched?: boolean;
       sandboxMode: "docker" | "local";
+      cases: Array<{
+        index: number;
+        input: string;
+        stdout: string;
+        stderr?: string;
+        timeMs: number;
+        memoryKb: number;
+        status: "OK" | "CE" | "TLE" | "MLE" | "RE" | "SYSTEM_ERROR";
+        expectedOutput?: string;
+        matched?: boolean;
+        sandboxMode?: "docker" | "local";
+      }>;
     }>("/api/v1/judge/run", {
       method: "POST",
       body: JSON.stringify(payload),

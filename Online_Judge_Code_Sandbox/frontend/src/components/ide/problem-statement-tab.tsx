@@ -215,12 +215,11 @@ export function ProblemStatementTab({
         })}
       </section>
 
-      {/* Chú thích bảo mật test ẩn */}
-      <Callout tone="primary" icon={<ShieldCheck />} title={`Bảo mật bộ ${problem.hiddenTestCount} test ẩn khi Submit`}>
-        Khi nhấn <b>⬆ Submit</b>, hệ thống biên dịch và chấm bài trên <b>{problem.hiddenTestCount} test ẩn</b> bên trong
-        Docker Sandbox cô lập mạng (<code className="font-mono">--network=none</code>). Toàn bộ nội dung Input/Output của
-        test ẩn được giữ bí mật tuyệt đối nhằm ngăn chặn hành vi <code className="font-mono">if-else</code> hard-code đáp
-        án.
+      {/* Test ẩn không nằm trong đề; kết quả Run có thể hiển thị dữ liệu để người học đối chiếu. */}
+      <Callout tone="primary" icon={<ShieldCheck />} title={`${problem.hiddenTestCount} test ẩn trong nội dung đề`}>
+        Test ẩn không xuất hiện trong mô tả đề bài. Khi nhấn <b>▶ Chạy thử</b> với bộ test mẫu, hệ thống chạy toàn bộ test
+        trong Docker Sandbox cô lập mạng và hiển thị Input, Output, Expected cùng trạng thái từng case ở phần kết quả.
+        Chạy thử không lưu lịch sử nộp bài và không cộng phút phạt.
       </Callout>
     </div>
   );

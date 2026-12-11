@@ -231,50 +231,28 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
     setConsoleTab("result");
     setExecution({ kind: "running-sample" });
     try {
-      const inputs: Array<{ index: number; input: string; sampleIndex?: number; customInput?: string }> = selectedSampleIdx >= 0 && problem.samples.length > 0
-        ? problem.samples.map((sample, index) => ({ index: index + 1, input: sample.input, sampleIndex: index }))
-        : [{ index: 1, input: customInput, customInput }];
-      const cases: DryRunCaseResult[] = [];
-
-      for (const test of inputs) {
-        try {
-          const result = await judgeApi.runCode({
-            problemId: problem.id,
-            language,
-            sourceCode: code,
-            ...(test.sampleIndex !== undefined
-              ? { sampleIndex: test.sampleIndex }
-              : { customInput: test.customInput }),
-          }, { tenantSlug: tenant.slug });
-          cases.push({
-            index: test.index,
-            input: test.input,
-            expectedOutput: result.expectedOutput,
-            stdout: result.stdout,
-            stderr: result.stderr,
-            status: result.status === "OK" && result.matched === true
-              ? "AC"
-              : result.status === "OK" && result.matched === false
-                ? "WA"
-                : result.status,
-            timeMs: result.timeMs,
-            memoryKb: result.memoryKb,
-            sandboxMode: result.sandboxMode,
-          });
-          if (result.status !== "OK") break;
-        } catch (cause) {
-          cases.push({
-            index: test.index,
-            input: test.input,
-            stdout: "",
-            stderr: cause instanceof Error ? cause.message : "Không thể kết nối tới Judge Sandbox.",
-            status: "SYSTEM_ERROR",
-            timeMs: 0,
-            memoryKb: 0,
-          });
-          break;
-        }
-      }
+      const runAllTests = selectedSampleIdx >= 0 && problem.samples.length > 0;
+      const result = await judgeApi.runCode({
+        problemId: problem.id,
+        language,
+        sourceCode: code,
+        ...(runAllTests ? { runAllTests: true } : { customInput }),
+      }, { tenantSlug: tenant.slug });
+      const cases: DryRunCaseResult[] = result.cases.map((test) => ({
+        index: test.index,
+        input: test.input,
+        expectedOutput: test.expectedOutput,
+        stdout: test.stdout,
+        stderr: test.stderr,
+        status: test.status === "OK" && test.matched === true
+          ? "AC"
+          : test.status === "OK" && test.matched === false
+            ? "WA"
+            : test.status,
+        timeMs: test.timeMs,
+        memoryKb: test.memoryKb,
+        sandboxMode: test.sandboxMode,
+      }));
 
       const failure = cases.find((test) => test.status !== "AC" && test.status !== "WA" && test.status !== "OK");
       const hasExpectedOutput = cases.some((test) => test.expectedOutput !== undefined);
@@ -285,7 +263,7 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
         kind: "sample-done",
         status,
         cases,
-        timeMs: cases.reduce((total, test) => total + test.timeMs, 0),
+        timeMs: result.timeMs,
         memoryKb: Math.max(0, ...cases.map((test) => test.memoryKb)),
         sandboxMode: cases.find((test) => test.sandboxMode)?.sandboxMode,
       });

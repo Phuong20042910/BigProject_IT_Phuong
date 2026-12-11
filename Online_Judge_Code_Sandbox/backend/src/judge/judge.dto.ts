@@ -1,4 +1,4 @@
-import { IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { ALLOWED_LANGUAGES } from './judge.types';
 
 export class RunCodeDto {
@@ -24,4 +24,8 @@ export class RunCodeDto {
   @Min(0)
   @Max(50)
   sampleIndex?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  runAllTests?: boolean;
 }

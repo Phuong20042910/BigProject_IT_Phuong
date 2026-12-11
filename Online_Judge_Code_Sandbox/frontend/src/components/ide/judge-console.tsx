@@ -19,6 +19,19 @@ export type ConsoleTab = "sample" | "result";
 export type DryRunStatus = "OK" | "CE" | "TLE" | "MLE" | "RE" | "SYSTEM_ERROR";
 export type DryRunCaseStatus = DryRunStatus | "AC" | "WA";
 
+function hiddenTestStatusLabel(status: TestCaseResult["status"]) {
+  switch (status) {
+    case "AC": return "Đạt · AC";
+    case "WA": return "Sai · WA";
+    case "TLE": return "Quá thời gian · TLE";
+    case "MLE": return "Vượt bộ nhớ · MLE";
+    case "RE": return "Lỗi chạy · RE";
+    case "SKIPPED": return "Chưa chạy · SKIP";
+    case "RUNNING": return "Đang chạy";
+    default: return "Đang chờ";
+  }
+}
+
 export interface DryRunCaseResult {
   index: number;
   input: string;
@@ -82,6 +95,9 @@ export function JudgeConsole({
   const resultCase = execution.kind === "sample-done"
     ? execution.cases[Math.min(selectedResultCase, Math.max(0, execution.cases.length - 1))]
     : undefined;
+  const hiddenTests = execution.kind === "submitting" ? execution.tests : [];
+  const passedHiddenTests = hiddenTests.filter((test) => test.status === "AC").length;
+  const skippedHiddenTests = hiddenTests.filter((test) => test.status === "SKIPPED").length;
 
   return (
     <div className="flex flex-col border-t border-line bg-card">
@@ -194,7 +210,7 @@ export function JudgeConsole({
                 <Terminal className="size-6 text-subtle" />
                 <div className="text-sm font-medium text-fg">Sẵn sàng biên dịch &amp; thực thi trong Sandbox cô lập</div>
                 <p className="max-w-md text-xs leading-relaxed text-muted">
-                  Chọn <b>▶ Run</b> để kiểm tra nhanh với test mẫu (không lưu lịch sử, không tính penalty) hoặc{" "}
+                  Chọn <b>▶ Run</b> với test mẫu để chạy toàn bộ test của đề (không lưu lịch sử, không tính penalty) hoặc{" "}
                   <b>⬆ Submit</b> để chấm chính thức trên <b>{problem.hiddenTestCount} test ẩn</b>.
                 </p>
               </div>
@@ -246,7 +262,7 @@ export function JudgeConsole({
                         )}
                       >
                         <span className={cn("size-2 rounded-full", passed ? "bg-success" : testCase.status === "WA" ? "bg-danger" : "bg-warning")} />
-                        Case {testCase.index}
+                        Case {testCase.index} · {testCase.status === "AC" || testCase.status === "WA" ? testCase.status : passed ? "OK" : testCase.status}
                       </button>
                     );
                   })}
@@ -267,9 +283,9 @@ export function JudgeConsole({
                 )}
 
                 <Callout tone="info" icon={<Info />}>
-                  Chế độ <b>▶ Run</b> chỉ thực thi trên test mẫu / Custom Input, <b>không lưu lịch sử nộp bài</b> và{" "}
-                  <b>không cộng phút phạt (Penalty)</b> trong kỳ thi. Lưu ý: vượt qua test mẫu kích thước nhỏ vẫn có thể
-                  bị <b>TLE / WA / MLE</b> trên bộ {problem.hiddenTestCount} test ẩn khi Submit.
+                  Chế độ <b>▶ Run</b> chạy toàn bộ test của đề khi chọn test mẫu; hệ thống hiển thị Input, Output,
+                  Expected và trạng thái từng case. Chạy Custom Input chỉ chạy dữ liệu bạn nhập. Run <b>không lưu lịch sử
+                  nộp bài</b> và <b>không cộng phút phạt (Penalty)</b> trong kỳ thi.
                 </Callout>
               </div>
             )}
@@ -369,16 +385,22 @@ export function JudgeConsole({
                   </pre>
                 )}
 
-                {/* Lưới hộp test ẩn (Test Boxes) */}
+                {/* Chỉ hiện số thứ tự và verdict; không gửi input/output test ẩn về giao diện. */}
                 {!execution.compileError && (
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                      <span>
-                        Tiến trình {problem.hiddenTestCount} test ẩn (Input/Output ẩn hoàn toàn)
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-fg">Kết quả từng test ẩn</span>
+                        {execution.phase === "DONE" && execution.finalVerdict !== "CE" && (
+                          <Badge tone={passedHiddenTests === problem.hiddenTestCount ? "success" : "warning"}>
+                            {passedHiddenTests}/{problem.hiddenTestCount} đạt
+                          </Badge>
+                        )}
+                        <span>Chỉ hiện trạng thái; dữ liệu test được giữ kín.</span>
+                      </div>
                       {execution.tests.some((t) => t.status === "SKIPPED") && (
                         <span className="font-mono text-warning">
-                          SKIPPED = Dừng sớm ACM (tiết kiệm tài nguyên Worker)
+                          {skippedHiddenTests} test chưa chạy do ACM dừng sớm
                         </span>
                       )}
                     </div>
@@ -386,6 +408,8 @@ export function JudgeConsole({
                       {execution.tests.map((tc) => (
                         <div
                           key={tc.index}
+                          aria-label={`Test ẩn #${tc.index}: ${hiddenTestStatusLabel(tc.status)}`}
+                          title={`Test ẩn #${tc.index} · ${hiddenTestStatusLabel(tc.status)}. Input và output được giữ kín.`}
                           className={cn(
                             "flex flex-col items-center justify-center rounded-lg border px-2 py-1.5 font-mono text-[11px] transition-all",
                             tc.status === "PENDING" && "border-line bg-surface text-subtle",
@@ -406,7 +430,9 @@ export function JudgeConsole({
                         >
                           <span>#{tc.index}</span>
                           <span className="text-[10px]">
-                            {tc.status === "SKIPPED" ? "SKIP" : tc.status === "PENDING" ? "···" : tc.status}
+                            {tc.status === "PENDING" || tc.status === "RUNNING"
+                              ? (tc.status === "RUNNING" ? "ĐANG CHẠY" : "CHỜ")
+                              : tc.status === "SKIPPED" ? "BỎ QUA" : tc.status}
                           </span>
                         </div>
                       ))}
