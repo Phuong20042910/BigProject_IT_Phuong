@@ -9,8 +9,17 @@ import { PrismaService } from '../prisma.service';
 import type { ContestSubmissionDto, CreateContestDto } from './contest.dto';
 import { freezeAt, phaseAt, scoreContest } from './contest-scoring';
 
-const contestInclude = { problems: { orderBy: { position: 'asc' } } } satisfies Prisma.ContestInclude;
-type Contest = Prisma.ContestGetPayload<{ include: typeof contestInclude }>;
+const contestInclude = { problems: { orderBy: { orderIndex: 'asc' } } } satisfies Prisma.ContestInclude;
+type StoredContest = Prisma.ContestGetPayload<{ include: typeof contestInclude }>;
+function contestView(row: StoredContest) {
+  return {
+    ...row, startsAt: row.startTime, endsAt: row.endTime, createdById: row.createdBy,
+    scoringType: row.scoringMode === 'IOI' ? 'IOI' as const : 'ACM_ICPC' as const,
+    wrongPenaltyMinutes: row.problems[0]?.penaltyMinutes ?? 20,
+    problems: row.problems.map((item) => ({ ...item, code: String.fromCharCode(65 + item.orderIndex) })),
+  };
+}
+type Contest = ReturnType<typeof contestView>;
 type Tx = Prisma.TransactionClient;
 
 @Injectable()
@@ -38,28 +47,16 @@ export class ContestService {
   private async locked<T>(user: AuthUser, id: string, work: (tx: Tx, contest: Contest, now: Date, roles: Role[]) => Promise<T>) {
     const { tenantId, roles } = await this.tenant(user);
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "Contest" WHERE "id" = ${id} AND "tenantId" = ${tenantId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "Contests" WHERE "id" = ${id} AND "tenantId" = ${tenantId} FOR UPDATE`;
       const contest = await tx.contest.findFirst({ where: { id, tenantId }, include: contestInclude });
       if (!contest) throw new NotFoundException('Contest not found');
-      return work(tx, contest, new Date(), roles);
+      return work(tx, contestView(contest), new Date(), roles);
     }, { timeout: 15_000 });
   }
 
   private metadata(contest: Contest, now: Date) {
     const { problems, ...details } = contest;
-    return { ...details, status: phaseAt(contest, now), problemCount: problems.length, serverTime: now };
-  }
-
-  async list(user: AuthUser) {
-    const { tenantId, roles } = await this.tenant(user);
-    const now = new Date();
-    const contests = await this.db.contest.findMany({
-      where: { tenantId, OR: [{ status: { not: 'DRAFT' } },
-        ...(roles.includes('TA') ? [{ status: 'DRAFT' as const }] :
-          roles.includes('PS') ? [{ status: 'DRAFT' as const, createdById: user.userId }] : [])] },
-      include: contestInclude, orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
-    });
-    return contests.map((contest) => this.metadata(contest, now));
+    return { ...details, description: contest.description ?? '', status: phaseAt(contest, now), problemCount: problems.length, serverTime: now };
   }
 
   detail(user: AuthUser, id: string) {
@@ -68,7 +65,7 @@ export class ContestService {
       if (contest.status === 'DRAFT' && !manager) throw new NotFoundException('Contest not found');
       const participant = await tx.contestParticipant.findUnique({
         where: { contestId_userId: { contestId: id, userId: user.userId } },
-        select: { registeredAt: true, startedAt: true, disqualifiedAt: true },
+        select: { registeredAt: true, startedAt: true, status: true },
       });
       return { ...this.metadata(contest, now), participant, ...(manager ? { problems: contest.problems } : {}) };
     });
@@ -89,7 +86,7 @@ export class ContestService {
         || problem.subtasks.some((task) => task.maxScore < 0 || !problem.testCases.some((test) => test.subtaskId === task.id)))) {
         throw new BadRequestException('IOI problems require scored subtasks with hidden tests assigned to each subtask');
       }
-      return { problemId: id, position, code: String.fromCharCode(65 + position), maxScore: ioi ? maxScore : null };
+      return { problemId: id, orderIndex: position, maxScore: ioi ? maxScore : 100 };
     });
   }
 
@@ -103,8 +100,8 @@ export class ContestService {
       throw new BadRequestException('Provide a title, timezone-qualified dates, and a freeze shorter than the contest');
     }
     return {
-      title: dto.title.trim(), description: dto.description, startsAt, endsAt, freezeMinutes,
-      scoringType: dto.scoringType, wrongPenaltyMinutes: dto.wrongPenaltyMinutes,
+      title: dto.title.trim(), description: dto.description, startTime: startsAt, endTime: endsAt, freezeMinutes,
+      scoringMode: dto.scoringType === "IOI" ? "IOI" as const : "ICPC" as const,
       proctoring: dto.proctoring, codePlayback: dto.codePlayback,
     };
   }
@@ -115,9 +112,9 @@ export class ContestService {
     const data = this.draftData(dto);
     return this.db.$transaction(async (tx) => {
       const problems = await this.problemConfig(tx, tenantId, dto.problemIds ?? [], dto.scoringType === 'IOI');
-      return tx.contest.create({ data: {
-        ...data, tenantId, createdById: user.userId, problems: { create: problems },
-      }, include: contestInclude });
+      return contestView(await tx.contest.create({ data: {
+        ...data, tenantId, createdBy: user.userId, problems: { create: problems.map((item) => ({ ...item, penaltyMinutes: dto.wrongPenaltyMinutes ?? 20 })) },
+      }, include: contestInclude }));
     });
   }
 
@@ -127,9 +124,9 @@ export class ContestService {
       if (contest.status !== 'DRAFT') throw new ConflictException('Only a draft can be edited');
       const data = this.draftData(dto);
       const ids = dto.problemIds ?? contest.problems.map((item) => item.problemId);
-      const problems = await this.problemConfig(tx, contest.tenantId, ids, data.scoringType === 'IOI');
+      const problems = await this.problemConfig(tx, contest.tenantId!, ids, data.scoringMode === 'IOI');
       await tx.contestProblem.deleteMany({ where: { contestId: id } });
-      return tx.contest.update({ where: { id }, data: { ...data, problems: { create: problems } }, include: contestInclude });
+      return contestView(await tx.contest.update({ where: { id }, data: { ...data, problems: { create: problems.map((item) => ({ ...item, penaltyMinutes: dto.wrongPenaltyMinutes ?? contest.wrongPenaltyMinutes })) } }, include: contestInclude }));
     });
   }
 
@@ -137,9 +134,9 @@ export class ContestService {
     return this.locked(user, id, async (tx, contest, _now, roles) => {
       if (!this.canManage(user, roles, contest)) throw new ForbiddenException();
       if (contest.status !== 'DRAFT') throw new ConflictException('Only a draft can change its problem list');
-      const problems = await this.problemConfig(tx, contest.tenantId, ids, contest.scoringType === 'IOI');
+      const problems = await this.problemConfig(tx, contest.tenantId!, ids, contest.scoringType === 'IOI');
       await tx.contestProblem.deleteMany({ where: { contestId: id } });
-      return tx.contest.update({ where: { id }, data: { problems: { create: problems } }, include: contestInclude });
+      return contestView(await tx.contest.update({ where: { id }, data: { problems: { create: problems.map((item) => ({ ...item, penaltyMinutes: contest.wrongPenaltyMinutes })) } }, include: contestInclude }));
     });
   }
 
@@ -150,7 +147,7 @@ export class ContestService {
       if (contest.status !== 'DRAFT' || contest.startsAt <= now || !contest.problems.length) {
         throw new ConflictException('Scheduling requires a draft with problems and a future start');
       }
-      await this.problemConfig(tx, contest.tenantId, contest.problems.map((item) => item.problemId), contest.scoringType === 'IOI');
+      await this.problemConfig(tx, contest.tenantId!, contest.problems.map((item) => item.problemId), contest.scoringType === 'IOI');
       await tx.contest.update({ where: { id }, data: { status: 'SCHEDULED' } });
       return this.metadata({ ...contest, status: 'SCHEDULED' }, now);
     });
@@ -174,7 +171,7 @@ export class ContestService {
     const participant = await tx.contestParticipant.findUnique({
       where: { contestId_userId: { contestId: contest.id, userId: user.userId } },
     });
-    if (!participant || participant.disqualifiedAt) throw new ForbiddenException('Participation is unavailable');
+    if (!participant || participant.status !== 'REGISTERED') throw new ForbiddenException('Participation is unavailable');
     return participant;
   }
 
@@ -206,11 +203,11 @@ export class ContestService {
   private async rows(tx: Tx, contest: Contest, cutoff: Date, freeze: boolean) {
     const participants = await tx.contestParticipant.findMany({
       where: { contestId: contest.id, registeredAt: { lte: cutoff },
-        OR: [{ disqualifiedAt: null }, { disqualifiedAt: { gt: cutoff } }] },
+        status: "REGISTERED" },
       select: { userId: true, user: { select: { fullName: true } } },
     });
     const attempts = await tx.submission.findMany({
-      where: { contestId: contest.id, submittedAt: { ...(freeze ? { lt: cutoff } : { lte: cutoff }) } },
+      where: { contestProblem: { contestId: contest.id }, submittedAt: { ...(freeze ? { lt: cutoff } : { lte: cutoff }) } },
       orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
       select: { userId: true, problemId: true, submittedAt: true, judgments: {
         where: { judgedAt: { lte: cutoff } }, orderBy: { attempt: 'desc' }, take: 1,
@@ -241,7 +238,7 @@ export class ContestService {
       if (frozen) {
         const pending = await tx.submission.groupBy({
           by: ['userId', 'problemId'],
-          where: { contestId: id, submittedAt: { gte: freezeAt(contest), lte: now } },
+          where: { contestProblem: { contestId: id }, submittedAt: { gte: freezeAt(contest), lte: now } },
           _count: { _all: true },
         });
         const byUser = new Map(rows.map((row) => [row.userId, row]));
@@ -262,14 +259,14 @@ export class ContestService {
       if (contest.status === 'FINALIZED') return this.metadata(contest, now);
       if (phaseAt(contest, now) !== 'ENDED') throw new ConflictException('Contest has not ended');
       const attempts = await tx.submission.findMany({
-        where: { contestId: id }, select: { judgments: { orderBy: { attempt: 'desc' }, take: 1, select: { verdict: true } } },
+        where: { contestProblem: { contestId: id } }, select: { judgments: { orderBy: { attempt: 'desc' }, take: 1, select: { verdict: true } } },
       });
       if (attempts.some(({ judgments }) => !judgments[0] || judgments[0].verdict === 'SYSTEM_ERROR')) {
         throw new ConflictException('Contest still has unresolved submissions');
       }
       const rows = await this.rows(tx, contest, now, false);
-      for (const { userId, solvedCount, penaltyMinutes, totalScore, problemResults } of rows) {
-        const score = { solvedCount, penaltyMinutes, totalScore, problemResults };
+      for (const { userId, solvedCount, penaltyMinutes, totalScore } of rows) {
+        const score = { solvedCount, penaltyTime: penaltyMinutes, totalScore };
         await tx.contestScore.upsert({ where: { contestId_userId: { contestId: id, userId } },
           create: { contestId: id, userId, ...score }, update: score });
       }
@@ -284,26 +281,32 @@ export class ContestService {
     const submission = await this.locked(user, dto.contestId, async (tx, contest, now) => {
       const entrant = await this.eligible(tx, contest, user, now);
       if (!entrant.startedAt) throw new ForbiddenException('Enter the contest before submitting');
-      if (!contest.problems.some((item) => item.problemId === dto.problemId)) throw new NotFoundException('Contest problem not found');
+      const entry = contest.problems.find((item) => item.problemId === dto.problemId);
+      if (!entry) throw new NotFoundException('Contest problem not found');
       const problem = await tx.problem.findUniqueOrThrow({ where: { id: dto.problemId }, select: { allowedLanguages: true } });
       if (!isLanguageAllowed(dto.language, problem.allowedLanguages) || !dto.sourceCode.trim()) throw new BadRequestException('Invalid submission');
-      const pending = await tx.submission.findFirst({ where: { contestId: contest.id, userId: user.userId, judgments: { none: {} } } });
+      const pending = await tx.submission.findFirst({ where: { contestProblem: { contestId: contest.id }, userId: user.userId, judgments: { none: {} } } });
       if (pending) throw new ConflictException('A submission is already waiting for judgment');
-      return tx.submission.create({ data: { ...dto, tenantId: contest.tenantId, userId: user.userId, submittedAt: now } });
+      const language = await tx.programmingLanguage.findFirst({
+        where: { languageCode: dto.language, isActive: true }, select: { id: true },
+      });
+      if (!language) throw new BadRequestException('Language is not configured');
+      return tx.submission.create({ data: { problemId: dto.problemId, sourceCode: dto.sourceCode,
+        contestProblemId: entry.id, languageId: language.id, userId: user.userId, submittedAt: now } });
     });
-    return this.judge(user, dto.contestId, submission, 1);
+    return this.judge(user, dto.contestId, { ...submission, language: dto.language }, 1);
   }
 
   submission(user: AuthUser, id: string, submissionId: string) {
     return this.locked(user, id, async (tx) => {
       const result = await tx.submission.findFirst({
-        where: { id: submissionId, contestId: id, userId: user.userId },
-        select: { id: true, contestId: true, problemId: true, submittedAt: true,
+        where: { id: submissionId, contestProblem: { contestId: id }, userId: user.userId },
+        select: { id: true, problemId: true, submittedAt: true,
           judgments: { take: 1, orderBy: { attempt: 'desc' } } },
       });
       if (!result) throw new NotFoundException('Submission not found');
       const { judgments, ...metadata } = result;
-      return { ...metadata, judgment: judgments[0] ?? null };
+      return { ...metadata, contestId: id, judgment: judgments[0] ?? null };
     });
   }
 
@@ -313,7 +316,7 @@ export class ContestService {
       this.requireRole(roles, ['TA']);
       if (contest.status === 'FINALIZED') throw new ConflictException('Contest has already been published');
       const submission = await tx.submission.findFirst({
-        where: { id: submissionId, contestId: id }, include: { judgments: { orderBy: { attempt: 'desc' }, take: 1 } },
+        where: { id: submissionId, contestProblem: { contestId: id } }, include: { language: true, judgments: { orderBy: { attempt: 'desc' }, take: 1 } },
       });
       if (!submission) throw new NotFoundException('Submission not found');
       const last = submission.judgments[0];
@@ -322,14 +325,14 @@ export class ContestService {
       }
       return { submission, attempt: (last?.attempt ?? 0) + 1 };
     });
-    return this.judge(user, id, submission, attempt);
+    return this.judge(user, id, { ...submission, language: submission.language.languageCode }, attempt);
   }
 
   private async judge(user: AuthUser, contestId: string, submission: { id: string; problemId: string; language: string; sourceCode: string }, attempt: number) {
-    const contest = await this.db.contest.findUniqueOrThrow({ where: { id: contestId }, select: { scoringType: true } });
+    const contest = await this.db.contest.findUniqueOrThrow({ where: { id: contestId }, select: { scoringMode: true } });
     const problem = await this.db.problem.findUniqueOrThrow({ where: { id: submission.problemId },
       include: { subtasks: true, testCases: { where: { visibility: 'HIDDEN' }, orderBy: [{ orderIndex: 'asc' }, { id: 'asc' }] } } });
-    const ioi = contest.scoringType === 'IOI';
+    const ioi = contest.scoringMode === 'IOI';
     const failedSubtasks = new Set<string>();
     let verdict = problem.testCases.length ? 'AC' : 'SYSTEM_ERROR';
     let timeMs = 0;
@@ -366,6 +369,11 @@ export class ContestService {
         data: { submissionId: submission.id, attempt, verdict, subtaskScores, timeMs, memoryKb, judgedAt: now,
           score: subtaskScores ? Object.values(subtaskScores).reduce((sum, points) => sum + points, 0) : undefined },
       });
+      await tx.submission.update({ where: { id: submission.id }, data: {
+        status: judgment.verdict === 'SYSTEM_ERROR' ? 'FAILED' : 'COMPLETED', judgedAt: judgment.judgedAt,
+        verdict: judgment.verdict as import('@prisma/client').SubmissionVerdict,
+        earnedScore: judgment.score ?? 0, executionTimeMs: judgment.timeMs, memoryUsedKB: judgment.memoryKb,
+      } });
       return { id: submission.id, contestId: current.id, problemId: submission.problemId, judgment };
     });
   }

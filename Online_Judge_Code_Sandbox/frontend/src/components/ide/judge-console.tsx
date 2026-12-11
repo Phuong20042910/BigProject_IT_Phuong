@@ -1,15 +1,7 @@
 "use client";
 
-import {
-  CheckCircle2,
-  Clock,
-  Cpu,
-  Info,
-  Loader2,
-  Sparkles,
-  Terminal,
-  XCircle,
-} from "lucide-react";
+import { useState } from "react";
+import { Clock, Cpu, Info, Loader2, Sparkles, Terminal } from "lucide-react";
 import {
   VERDICT_LABEL,
   type Problem,
@@ -24,13 +16,32 @@ import { Tabs } from "@/components/ui/tabs";
 
 export type ConsoleTab = "sample" | "result";
 
-export interface SampleRunItem {
-  label: string;
+export type DryRunStatus = "OK" | "CE" | "TLE" | "MLE" | "RE" | "SYSTEM_ERROR";
+export type DryRunCaseStatus = DryRunStatus | "AC" | "WA";
+
+function hiddenTestStatusLabel(status: TestCaseResult["status"]) {
+  switch (status) {
+    case "AC": return "Đạt · AC";
+    case "WA": return "Sai · WA";
+    case "TLE": return "Quá thời gian · TLE";
+    case "MLE": return "Vượt bộ nhớ · MLE";
+    case "RE": return "Lỗi chạy · RE";
+    case "SKIPPED": return "Chưa chạy · SKIP";
+    case "RUNNING": return "Đang chạy";
+    default: return "Đang chờ";
+  }
+}
+
+export interface DryRunCaseResult {
+  index: number;
   input: string;
+  expectedOutput?: string;
   stdout: string;
-  expected?: string;
-  passed: boolean;
+  stderr?: string;
+  status: DryRunCaseStatus;
   timeMs: number;
+  memoryKb: number;
+  sandboxMode?: "docker" | "local";
 }
 
 export type JudgeExecutionState =
@@ -38,9 +49,11 @@ export type JudgeExecutionState =
   | { kind: "running-sample" }
   | {
       kind: "sample-done";
-      verdict: Verdict;
-      compileError?: string;
-      cases: SampleRunItem[];
+      status: DryRunCaseStatus;
+      cases: DryRunCaseResult[];
+      timeMs: number;
+      memoryKb: number;
+      sandboxMode?: "docker" | "local";
     }
   | {
       kind: "submitting";
@@ -67,7 +80,7 @@ export function JudgeConsole({
   execution,
   onAskAiTutor,
 }: {
-  problem: Problem;
+  problem: Pick<Problem, "samples" | "hiddenTestCount" | "scoringType">;
   activeTab: ConsoleTab;
   onTabChange: (tab: ConsoleTab) => void;
   selectedSampleIdx: number; // -1 = Custom Input
@@ -78,6 +91,13 @@ export function JudgeConsole({
   onAskAiTutor?: () => void;
 }) {
   const activeSample = selectedSampleIdx >= 0 ? problem.samples[selectedSampleIdx] : undefined;
+  const [selectedResultCase, setSelectedResultCase] = useState(0);
+  const resultCase = execution.kind === "sample-done"
+    ? execution.cases[Math.min(selectedResultCase, Math.max(0, execution.cases.length - 1))]
+    : undefined;
+  const hiddenTests = execution.kind === "submitting" ? execution.tests : [];
+  const passedHiddenTests = hiddenTests.filter((test) => test.status === "AC").length;
+  const skippedHiddenTests = hiddenTests.filter((test) => test.status === "SKIPPED").length;
 
   return (
     <div className="flex flex-col border-t border-line bg-card">
@@ -109,8 +129,8 @@ export function JudgeConsole({
                   className="px-1.5 py-0 text-[10px]"
                 />
               ) : execution.kind === "sample-done" ? (
-                <Badge tone={execution.compileError ? "danger" : "success"} className="px-1.5 py-0 text-[10px]">
-                  {execution.compileError ? "CE" : "Sample"}
+                <Badge tone={execution.status === "AC" || execution.status === "OK" ? "success" : execution.status === "WA" ? "warning" : "danger"} className="px-1.5 py-0 text-[10px]">
+                  {execution.status}
                 </Badge>
               ) : undefined,
           },
@@ -188,9 +208,9 @@ export function JudgeConsole({
             {execution.kind === "idle" && (
               <div className="flex min-h-[190px] flex-col items-center justify-center gap-2 text-center">
                 <Terminal className="size-6 text-subtle" />
-                <div className="text-sm font-medium text-fg">Sẵn sàng biên dịch &amp; thực thi trong Docker Sandbox</div>
+                <div className="text-sm font-medium text-fg">Sẵn sàng biên dịch &amp; thực thi trong Sandbox cô lập</div>
                 <p className="max-w-md text-xs leading-relaxed text-muted">
-                  Chọn <b>▶ Run</b> để kiểm tra nhanh với test mẫu (không lưu lịch sử, không tính penalty) hoặc{" "}
+                  Chọn <b>▶ Run</b> với test mẫu để chạy toàn bộ test của đề (không lưu lịch sử, không tính penalty) hoặc{" "}
                   <b>⬆ Submit</b> để chấm chính thức trên <b>{problem.hiddenTestCount} test ẩn</b>.
                 </p>
               </div>
@@ -200,82 +220,72 @@ export function JudgeConsole({
               <div className="flex min-h-[190px] flex-col items-center justify-center gap-2.5 rounded-xl border border-line bg-surface/60 px-4 text-center animate-shimmer">
                 <Loader2 className="size-6 animate-spin text-primary" />
                 <div className="text-sm font-medium text-fg">
-                  Đang biên dịch &amp; chạy thử test mẫu trong container cô lập...
+                  Đang biên dịch &amp; chạy code trong Sandbox cô lập...
                 </div>
-                <div className="font-mono text-xs text-muted">
-                  docker run --rm --network=none --cpus=1 --memory={problem.memoryLimitMb}m
-                </div>
+                <div className="text-xs text-muted">Kết quả sẽ xuất hiện ở đây sau khi chương trình kết thúc.</div>
               </div>
             )}
 
             {execution.kind === "sample-done" && (
               <div className="space-y-3 animate-fade-in">
-                {execution.compileError ? (
-                  <>
-                    <div className="flex items-center gap-2">
-                      <VerdictBadge verdict="CE" />
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-3.5 py-3">
+                  <div className="flex items-center gap-2">
+                    <Badge tone={execution.status === "AC" || execution.status === "OK" ? "success" : execution.status === "WA" ? "danger" : "danger"} className="font-mono">
+                      {execution.status === "AC" ? "Accepted" : execution.status === "WA" ? "Wrong Answer" : execution.status === "OK" ? "Chạy thành công" : execution.status}
+                    </Badge>
+                    {execution.status !== "AC" && execution.status !== "WA" && execution.status !== "OK" && (
                       <span className="text-xs font-semibold text-danger">
-                        Lỗi biên dịch khi chạy thử (Compilation Error)
+                        {getDryRunErrorTitle(execution.status, resultCase?.stderr)}
                       </span>
-                    </div>
-                    <pre className="overflow-x-auto rounded-lg border border-danger/30 bg-danger/8 p-3 font-mono text-xs leading-relaxed text-danger">
-                      {execution.compileError}
-                    </pre>
-                  </>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          tone={execution.cases.every((c) => c.passed) ? "success" : "warning"}
-                          className="font-mono"
-                        >
-                          {execution.cases.every((c) => c.passed)
-                            ? "Khớp đáp án mẫu"
-                            : "Khác đáp án trên test mẫu"}
-                        </Badge>
-                        <span className="text-xs text-muted">
-                          Đã thực thi {execution.cases.length} test mẫu / Custom Input
-                        </span>
-                      </div>
-                    </div>
+                    )}
+                  </div>
+                  <span className="font-mono text-xs text-muted">
+                    Runtime: {execution.timeMs} ms
+                    {execution.memoryKb > 0 && ` · ${formatNumber(Math.round(execution.memoryKb / 1024))} MB`}
+                    {execution.sandboxMode && ` · ${execution.sandboxMode === "docker" ? "Docker" : "Local"}`}
+                  </span>
+                </div>
 
-                    <div className="grid gap-2.5 sm:grid-cols-2">
-                      {execution.cases.map((c, idx) => (
-                        <div key={idx} className="rounded-lg border border-line bg-surface p-2.5 text-xs">
-                          <div className="mb-1.5 flex items-center justify-between">
-                            <span className="inline-flex items-center gap-1.5 font-medium text-fg">
-                              {c.passed ? (
-                                <CheckCircle2 className="size-3.5 text-success" />
-                              ) : (
-                                <XCircle className="size-3.5 text-danger" />
-                              )}
-                              {c.label}
-                            </span>
-                            <span className="font-mono text-[11px] text-muted">{c.timeMs} ms</span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-                            <div className="rounded border border-line bg-card p-2">
-                              <div className="mb-0.5 text-[10px] text-subtle">stdout</div>
-                              <pre className={cn("overflow-x-auto", c.passed ? "text-success" : "text-danger")}>
-                                {c.stdout}
-                              </pre>
-                            </div>
-                            <div className="rounded border border-line bg-card p-2">
-                              <div className="mb-0.5 text-[10px] text-subtle">expected</div>
-                              <pre className="overflow-x-auto text-fg">{c.expected ?? "(Tùy chỉnh)"}</pre>
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </>
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-line pb-2" role="tablist" aria-label="Test case đã chạy">
+                  {execution.cases.map((testCase, idx) => {
+                    const passed = testCase.status === "AC" || testCase.status === "OK";
+                    return (
+                      <button
+                        key={testCase.index}
+                        type="button"
+                        role="tab"
+                        aria-selected={selectedResultCase === idx}
+                        onClick={() => setSelectedResultCase(idx)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors",
+                          selectedResultCase === idx ? "border-line-strong bg-elevated text-fg" : "border-transparent text-muted hover:bg-surface hover:text-fg",
+                        )}
+                      >
+                        <span className={cn("size-2 rounded-full", passed ? "bg-success" : testCase.status === "WA" ? "bg-danger" : "bg-warning")} />
+                        Case {testCase.index} · {testCase.status === "AC" || testCase.status === "WA" ? testCase.status : passed ? "OK" : testCase.status}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {resultCase && (
+                  <div className={cn("grid gap-3", resultCase.expectedOutput !== undefined ? "lg:grid-cols-3" : "grid-cols-2")}>
+                    <OutputPanel title="Input" value={resultCase.input} tone="neutral" />
+                    <OutputPanel
+                      title="Output"
+                      value={resultCase.stdout || resultCase.stderr || ""}
+                      tone={resultCase.status === "AC" || resultCase.status === "OK" ? "success" : "danger"}
+                    />
+                    {resultCase.expectedOutput !== undefined && (
+                      <OutputPanel title="Expected" value={resultCase.expectedOutput} tone="neutral" />
+                    )}
+                  </div>
                 )}
 
                 <Callout tone="info" icon={<Info />}>
-                  Chế độ <b>▶ Run</b> chỉ thực thi trên test mẫu / Custom Input, <b>không lưu lịch sử nộp bài</b> và{" "}
-                  <b>không cộng phút phạt (Penalty)</b> trong kỳ thi. Lưu ý: vượt qua test mẫu kích thước nhỏ vẫn có thể
-                  bị <b>TLE / WA / MLE</b> trên bộ {problem.hiddenTestCount} test ẩn khi Submit.
+                  Chế độ <b>▶ Run</b> chạy toàn bộ test của đề khi chọn test mẫu; hệ thống hiển thị Input, Output,
+                  Expected và trạng thái từng case. Chạy Custom Input chỉ chạy dữ liệu bạn nhập. Run <b>không lưu lịch sử
+                  nộp bài</b> và <b>không cộng phút phạt (Penalty)</b> trong kỳ thi.
                 </Callout>
               </div>
             )}
@@ -375,16 +385,22 @@ export function JudgeConsole({
                   </pre>
                 )}
 
-                {/* Lưới hộp test ẩn (Test Boxes) */}
+                {/* Chỉ hiện số thứ tự và verdict; không gửi input/output test ẩn về giao diện. */}
                 {!execution.compileError && (
                   <div className="space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
-                      <span>
-                        Tiến trình {problem.hiddenTestCount} test ẩn (Input/Output ẩn hoàn toàn)
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-fg">Kết quả từng test ẩn</span>
+                        {execution.phase === "DONE" && execution.finalVerdict !== "CE" && (
+                          <Badge tone={passedHiddenTests === problem.hiddenTestCount ? "success" : "warning"}>
+                            {passedHiddenTests}/{problem.hiddenTestCount} đạt
+                          </Badge>
+                        )}
+                        <span>Chỉ hiện trạng thái; dữ liệu test được giữ kín.</span>
+                      </div>
                       {execution.tests.some((t) => t.status === "SKIPPED") && (
                         <span className="font-mono text-warning">
-                          SKIPPED = Dừng sớm ACM (tiết kiệm tài nguyên Worker)
+                          {skippedHiddenTests} test chưa chạy do ACM dừng sớm
                         </span>
                       )}
                     </div>
@@ -392,6 +408,8 @@ export function JudgeConsole({
                       {execution.tests.map((tc) => (
                         <div
                           key={tc.index}
+                          aria-label={`Test ẩn #${tc.index}: ${hiddenTestStatusLabel(tc.status)}`}
+                          title={`Test ẩn #${tc.index} · ${hiddenTestStatusLabel(tc.status)}. Input và output được giữ kín.`}
                           className={cn(
                             "flex flex-col items-center justify-center rounded-lg border px-2 py-1.5 font-mono text-[11px] transition-all",
                             tc.status === "PENDING" && "border-line bg-surface text-subtle",
@@ -412,7 +430,9 @@ export function JudgeConsole({
                         >
                           <span>#{tc.index}</span>
                           <span className="text-[10px]">
-                            {tc.status === "SKIPPED" ? "SKIP" : tc.status === "PENDING" ? "···" : tc.status}
+                            {tc.status === "PENDING" || tc.status === "RUNNING"
+                              ? (tc.status === "RUNNING" ? "ĐANG CHẠY" : "CHỜ")
+                              : tc.status === "SKIPPED" ? "BỎ QUA" : tc.status}
                           </span>
                         </div>
                       ))}
@@ -424,6 +444,28 @@ export function JudgeConsole({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function getDryRunErrorTitle(status: DryRunStatus, stderr?: string) {
+  if (status === "CE" || (status === "RE" && /SyntaxError|IndentationError|Syntax error/i.test(stderr ?? ""))) {
+    return "Lỗi cú pháp hoặc biên dịch";
+  }
+  if (status === "TLE") return "Chương trình vượt quá thời gian cho phép";
+  if (status === "MLE") return "Chương trình vượt quá bộ nhớ cho phép";
+  if (status === "RE") return "Lỗi khi chạy chương trình";
+  return "Không thể khởi chạy môi trường chấm";
+}
+
+function OutputPanel({ title, value, tone }: { title: string; value: string; tone: "success" | "danger" | "neutral" }) {
+  const color = tone === "success" ? "text-success" : tone === "danger" ? "text-danger" : "text-fg";
+  return (
+    <div className="rounded-lg border border-line bg-surface p-3">
+      <div className="mb-1.5 text-[11px] font-semibold text-muted">{title}</div>
+      <pre className={cn("max-h-48 min-h-12 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-relaxed", color)}>
+        {value || "(Chương trình không in ra output)"}
+      </pre>
     </div>
   );
 }

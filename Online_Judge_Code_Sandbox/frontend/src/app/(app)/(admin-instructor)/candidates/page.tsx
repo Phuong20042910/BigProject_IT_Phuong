@@ -9,7 +9,9 @@ import { useApp } from "@/context/app-context";
 import { useMockContests, useMockRecord, type MockContest } from "@/lib/mock/contest-session";
 import { getContestStandings } from "@/lib/mock/contest-standings";
 import { useMockMonitor } from "@/lib/mock/proctor-session";
-import type { MockFrame } from "@/components/contest/mock-contest-ide";
+import type { Language } from "@/lib/types";
+
+type MockFrame = { at: number; name: string; problemId: string; language: Language; code: string; event?: "Run" | "Submit" };
 import { useEffect, useState } from "react";
 import {
   BrainCircuit,

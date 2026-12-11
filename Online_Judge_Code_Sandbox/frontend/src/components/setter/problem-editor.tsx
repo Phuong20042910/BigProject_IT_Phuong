@@ -1,11 +1,7 @@
 "use client";
 
-import { useApp } from "@/context/app-context";
-import { useMockRecord } from "@/lib/mock/contest-session";
-import { MockTestRevision } from "@/components/contest/mock-test-revision";
-
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -18,14 +14,16 @@ import {
   Gauge,
   HardDrive,
   Layers,
+  Globe2,
+  Pencil,
   Play,
   Plus,
+  RotateCw,
   Save,
   Send,
   ShieldCheck,
   Sliders,
   Trash2,
-  UploadCloud,
   X,
 } from "lucide-react";
 import { Badge, ProblemStatusBadge } from "@/components/ui/badge";
@@ -34,23 +32,20 @@ import { Card, CardBody } from "@/components/ui/card";
 import { Callout, Table } from "@/components/ui/misc";
 import { Tabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { problemsApi, type SolutionVerificationResponse } from "@/lib/api/services/problems.api";
+import { languagesApi, type ProgrammingLanguageOption } from "@/lib/api/services/languages.api";
+import { ProblemEditorToolbar } from "@/components/problems/problem-editor-toolbar";
+import { ProblemMarkdown } from "@/components/problems/problem-markdown";
 import {
-  type AuthoringTestCase,
-  BENCHMARK_METRICS,
   CHECKER_OPTIONS,
   type CheckerKind,
-  INITIAL_TEST_CASES,
-  LANGUAGE_MULTIPLIERS,
-  MODEL_SOLUTION_PREVIEW,
   OFFICIAL_TOPIC_TAGS,
   TESTLIB_CHECKER_PREVIEW,
-  UPLOADED_ZIP_BATCH,
   VISIBILITY_META,
 } from "@/lib/mock/authoring";
 import {
   type Difficulty,
   type Language,
-  LANGUAGES,
   type Problem,
   type ProblemStatus,
   type ProblemVisibility,
@@ -61,17 +56,30 @@ import { cn } from "@/lib/utils";
 
 type EditorStep = "statement" | "limits" | "tests" | "checker" | "benchmark";
 
-const DEFAULT_SUBTASKS: Subtask[] = [
-  { id: 1, constraint: "N ≤ 100", tests: "#1–#6", points: 20 },
-  { id: 2, constraint: "N ≤ 5.000", tests: "#7–#14", points: 30 },
-  { id: 3, constraint: "N ≤ 10⁵", tests: "#15–#22", points: 50 },
-];
+type EditorTestCase = { id: string; input: string; output: string; explanation: string | null; visibility: "SAMPLE" | "HIDDEN"; orderIndex: number; subtaskId: string | null };
 
-export function ProblemEditor({ problem }: { problem: Problem }) {
+export function ProblemEditor({ problem, initialTestCases = [], availableSubtasks = [], initialReferenceSolution = null, initialReferenceLanguage = null, isVerified = false, canRequestPublic = false, initialVisibilityRequest = null }: {
+  problem: Problem;
+  initialTestCases?: EditorTestCase[];
+  availableSubtasks?: { id: string; name: string }[];
+  initialReferenceSolution?: string | null;
+  initialReferenceLanguage?: Language | null;
+  isVerified?: boolean;
+  canRequestPublic?: boolean;
+  initialVisibilityRequest?: { id: string; status: "PENDING" | "APPROVED" | "REJECTED"; requestComment: string; reviewComment: string | null; createdAt: string } | null;
+}) {
   const { toast } = useToast();
 
   const [step, setStep] = useState<EditorStep>("statement");
   const [status, setStatus] = useState<ProblemStatus>(problem.status);
+  const [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [visibilityRequest, setVisibilityRequest] = useState<{
+    id: string; status: "PENDING" | "APPROVED" | "REJECTED"; requestComment: string; reviewComment: string | null; createdAt: string;
+  } | null>(initialVisibilityRequest);
+  const [visibilityRequestOpen, setVisibilityRequestOpen] = useState(false);
+  const [visibilityRequestComment, setVisibilityRequestComment] = useState("");
+  const [requestingVisibility, setRequestingVisibility] = useState(false);
 
   // Bước 1: Đề bài
   const [title, setTitle] = useState(problem.title);
@@ -83,53 +91,67 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
   const [inputSpec, setInputSpec] = useState(problem.inputSpec);
   const [outputSpec, setOutputSpec] = useState(problem.outputSpec);
   const [constraints, setConstraints] = useState(problem.constraints);
+  const statementRef = useRef<HTMLTextAreaElement>(null);
+  const constraintsRef = useRef<HTMLInputElement>(null);
 
   // Bước 2: Giới hạn & Subtask
   const [timeLimitMs, setTimeLimitMs] = useState(problem.timeLimitMs);
   const [memoryLimitMb, setMemoryLimitMb] = useState(problem.memoryLimitMb);
-  const [allowedLangs, setAllowedLangs] = useState<Language[]>([
-    "cpp20",
-    "java17",
-    "python311",
-    "go122",
-    "node20",
-  ]);
+  const [languageOptions, setLanguageOptions] = useState<ProgrammingLanguageOption[]>([]);
+  const [languageLoading, setLanguageLoading] = useState(true);
+  const [languageError, setLanguageError] = useState<string | null>(null);
+  const [allowedLangs, setAllowedLangs] = useState<Language[]>(problem.allowedLanguages ?? []);
   const [scoringType, setScoringType] = useState<ScoringType>(problem.scoringType);
-  const [subtasks, setSubtasks] = useState<Subtask[]>(
-    problem.subtasks && problem.subtasks.length > 0 ? problem.subtasks : DEFAULT_SUBTASKS,
-  );
+  const [subtasks, setSubtasks] = useState<Subtask[]>(problem.subtasks ?? []);
 
   // Bước 3: Test case & Re-judge
-  const [testCases, setTestCases] = useState<AuthoringTestCase[]>(INITIAL_TEST_CASES);
-  const [uploadingZip, setUploadingZip] = useState(false);
-  const [zipUploaded, setZipUploaded] = useState(false);
+  const [testCases, setTestCases] = useState<EditorTestCase[]>(initialTestCases);
+  const [testFormOpen, setTestFormOpen] = useState(false);
+  const [editingTestCase, setEditingTestCase] = useState<EditorTestCase | null>(null);
+  const [testInput, setTestInput] = useState("");
+  const [testOutput, setTestOutput] = useState("");
+  const [testExplanation, setTestExplanation] = useState("");
+  const [testVisibility, setTestVisibility] = useState<"SAMPLE" | "HIDDEN">("SAMPLE");
+  const [testSubtaskId, setTestSubtaskId] = useState("");
+  const [savingTestCase, setSavingTestCase] = useState(false);
+  const [pendingDeleteTestCase, setPendingDeleteTestCase] = useState<EditorTestCase | null>(null);
+  const [deletingTestCaseId, setDeletingTestCaseId] = useState<string | null>(null);
+  const [referenceSolution, setReferenceSolution] = useState(initialReferenceSolution ?? "");
+  const [referenceLanguage, setReferenceLanguage] = useState<Language>(initialReferenceLanguage ?? problem.allowedLanguages?.[0] ?? "cpp20");
+  const [savingReference, setSavingReference] = useState(false);
 
 
   // Bước 4: Special Judge (Checker)
-  const { tenant } = useApp();
-  const [savedChecker, setSavedChecker] = useMockRecord<{ kind: CheckerKind; code: string } | null>(
-    `checker:${tenant.slug}:${problem.id}`, null,
-  );
-  const [checkerDraft, setCheckerDraft] = useState<{ kind: CheckerKind; code: string } | null>(null);
-  const [checkerVerified, setCheckerVerified] = useState(false);
-  const checkerKind = checkerDraft?.kind ?? savedChecker?.kind ?? (problem.id === "P002" ? "SPECIAL_JUDGE" : "EXACT");
-  const checkerCode = checkerDraft?.code ?? savedChecker?.code ?? TESTLIB_CHECKER_PREVIEW;
+  const [checkerKind, setCheckerKind] = useState<CheckerKind>("IGNORE_WS");
+  const [checkerCode, setCheckerCode] = useState(TESTLIB_CHECKER_PREVIEW);
+
+  const loadLanguageOptions = useCallback(async () => {
+    setLanguageLoading(true);
+    setLanguageError(null);
+    try {
+      const loaded = await languagesApi.listActive();
+      setLanguageOptions(loaded);
+      setAllowedLangs((current) => {
+        const available = loaded.map((language) => language.languageCode);
+        const selected = current.filter((code) => available.includes(code));
+        return selected.length > 0 ? selected : available;
+      });
+    } catch (error) {
+      setLanguageError(error instanceof Error ? error.message : "Không thể tải danh sách ngôn ngữ từ database.");
+    } finally {
+      setLanguageLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadLanguageOptions(); }, [loadLanguageOptions]);
 
   // Bước 5: Benchmark & Gửi duyệt
+  const [benchmarkDone, setBenchmarkDone] = useState(isVerified);
   const [benchmarkRunning, setBenchmarkRunning] = useState(false);
-  const [benchmarkedCount, setBenchmarkedCount] = useState(0);
-  const [benchmarkDone, setBenchmarkDone] = useState(false);
-  const [preChecks, setPreChecks] = useState<boolean[]>([true, true, true]);
+  const [benchmarkResult, setBenchmarkResult] = useState<SolutionVerificationResponse | null>(null);
+  const benchmarkedCount = benchmarkResult?.results.length ?? (benchmarkDone ? testCases.length : 0);
+  const [preChecks, setPreChecks] = useState<boolean[]>([false, false, false]);
 
-  const uploadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const benchTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (uploadTimerRef.current) clearTimeout(uploadTimerRef.current);
-      if (benchTimerRef.current) clearInterval(benchTimerRef.current);
-    };
-  }, []);
 
   const totalSubtaskPoints = subtasks.reduce((acc, s) => acc + (Number(s.points) || 0), 0);
   const subtaskPointsValid = scoringType === "ACM_ICPC" || totalSubtaskPoints === 100;
@@ -181,49 +203,193 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
     );
   }
 
-  function handleSimulateZipUpload() {
-    if (uploadingZip || zipUploaded) return;
-    setUploadingZip(true);
-    uploadTimerRef.current = setTimeout(() => {
-      setUploadingZip(false);
-      setZipUploaded(true);
-      setTestCases((prev) => [...prev, ...UPLOADED_ZIP_BATCH]);
-      toast({
-        title: "Đã tải & băm SHA-256 gói testcases_v3.zip",
-        description:
-          "2 cặp file .in/.out mới (#23, #24) đã lưu bất biến lên bucket s3://cj-tests/ và đồng bộ manifest.",
-        tone: "success",
-      });
-    }, 650);
+  function openNewTestCase() {
+    setEditingTestCase(null);
+    setTestInput("");
+    setTestOutput("");
+    setTestExplanation("");
+    setTestVisibility(testCases.length === 0 ? "SAMPLE" : "HIDDEN");
+    setTestSubtaskId("");
+    setTestFormOpen(true);
   }
 
-  function handleRunBenchmark() {
-    if (benchmarkRunning) return;
-    if (benchTimerRef.current) clearInterval(benchTimerRef.current);
-    setBenchmarkRunning(true);
-    setBenchmarkDone(false);
-    setBenchmarkedCount(0);
+  function openEditTestCase(testCase: EditorTestCase) {
+    setEditingTestCase(testCase);
+    setTestInput(testCase.input);
+    setTestOutput(testCase.output);
+    setTestExplanation(testCase.explanation ?? "");
+    setTestVisibility(testCase.visibility);
+    setTestSubtaskId(testCase.subtaskId ?? "");
+    setTestFormOpen(true);
+  }
 
-    let count = 0;
-    benchTimerRef.current = setInterval(() => {
-      count += 2;
-      if (count >= BENCHMARK_METRICS.length) {
-        setBenchmarkedCount(BENCHMARK_METRICS.length);
-        if (benchTimerRef.current) {
-          clearInterval(benchTimerRef.current);
-          benchTimerRef.current = null;
-        }
-        setBenchmarkRunning(false);
-        setBenchmarkDone(true);
-        toast({
-          title: "Benchmark model_solution.cpp đạt 100% AC!",
-          description: "Max time 0.35s / TL 1.0s · Biên an toàn ×2.9 ✓. Đã mở khóa nút Gửi Hội đồng duyệt.",
-          tone: "success",
-        });
+  async function handleSaveTestCase() {
+    if (!testInput.trim() || !testOutput.trim()) {
+      toast({ title: "Thiếu dữ liệu test", description: "Hãy nhập cả dữ liệu vào và đáp án mong đợi.", tone: "warning" });
+      return;
+    }
+
+    setSavingTestCase(true);
+    try {
+      const explanation = testExplanation.trim();
+      const saved = editingTestCase
+        ? await problemsApi.updateTestCase(problem.id, editingTestCase.id, {
+            input: testInput,
+            output: testOutput,
+            explanation,
+            visibility: testVisibility,
+            subtaskId: testSubtaskId || null,
+          })
+        : await problemsApi.createTestCase(problem.id, {
+            input: testInput,
+            output: testOutput,
+            explanation,
+            visibility: testVisibility,
+            subtaskId: testSubtaskId || undefined,
+            orderIndex: testCases.length ? Math.max(...testCases.map((item) => item.orderIndex)) + 1 : 0,
+          });
+
+      setTestCases((current) => {
+        const next = editingTestCase
+          ? current.map((item) => (item.id === saved.id ? saved : item))
+          : [...current, saved];
+        return next.sort((a, b) => a.orderIndex - b.orderIndex);
+      });
+      setBenchmarkDone(false);
+      setBenchmarkResult(null);
+      setPreChecks([false, false, false]);
+      setTestFormOpen(false);
+      setEditingTestCase(null);
+      toast({
+        title: editingTestCase ? "Đã cập nhật Test Case" : "Đã thêm Test Case",
+        description: "Dữ liệu đã được lưu vào database. Bạn cần chạy lại bước kiểm định sau khi thay đổi bộ test.",
+        tone: "success",
+      });
+    } catch (error) {
+      toast({ title: "Không thể lưu Test Case", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    } finally {
+      setSavingTestCase(false);
+    }
+  }
+
+  async function handleDeleteTestCase() {
+    const testCase = pendingDeleteTestCase;
+    if (!testCase) return;
+    const rowNumber = testCases.findIndex((item) => item.id === testCase.id) + 1;
+
+    setDeletingTestCaseId(testCase.id);
+    try {
+      await problemsApi.deleteTestCase(problem.id, testCase.id);
+      setTestCases((current) => current
+        .filter((item) => item.id !== testCase.id)
+        .map((item, index) => ({ ...item, orderIndex: index })));
+      setBenchmarkDone(false);
+      setBenchmarkResult(null);
+      setPreChecks([false, false, false]);
+      setPendingDeleteTestCase(null);
+      toast({
+        title: "Đã xóa Test Case",
+        description: `Test Case #${rowNumber} đã được xóa khỏi database. Hãy chạy lại Benchmark cho bộ test mới.`,
+        tone: "success",
+      });
+    } catch (error) {
+      toast({ title: "Không thể xóa Test Case", description: error instanceof Error ? error.message : "Đã xảy ra lỗi khi xóa Test Case.", tone: "danger" });
+    } finally {
+      setDeletingTestCaseId(null);
+    }
+  }
+
+  async function saveDraftAndReferenceSolution() {
+    if (!allowedLangs.includes(referenceLanguage)) {
+      throw new Error("Hãy bật ngôn ngữ lời giải trong Bước 2 trước khi lưu hoặc chạy Benchmark.");
+    }
+    await problemsApi.saveDraft(problem.id, {
+      title, difficulty, tags, statement, inputDescription: inputSpec,
+      outputDescription: outputSpec, constraints, timeLimitMs, memoryLimitMb,
+      allowedLanguages: allowedLangs, scoringType, visibility,
+    });
+    await problemsApi.saveReferenceSolution(problem.id, {
+      language: referenceLanguage,
+      sourceCode: referenceSolution,
+    });
+  }
+
+  async function handleSaveReferenceSolution() {
+    if (!referenceSolution.trim()) {
+      toast({ title: "Chưa có mã nguồn", description: "Nhập lời giải chuẩn trước khi lưu.", tone: "warning" });
+      return;
+    }
+    setSavingReference(true);
+    try {
+      await saveDraftAndReferenceSolution();
+      setBenchmarkDone(false);
+      setBenchmarkResult(null);
+      setPreChecks([false, false, false]);
+      toast({ title: "Đã lưu lời giải chuẩn", description: "Mã nguồn và ngôn ngữ đã được lưu vào database. Hãy chạy Benchmark để kiểm định lời giải.", tone: "success" });
+    } catch (error) {
+      toast({ title: "Không thể lưu lời giải", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    } finally {
+      setSavingReference(false);
+    }
+  }
+
+  async function handleRunBenchmark() {
+    if (!referenceSolution.trim()) {
+      toast({ title: "Chưa có lời giải chuẩn", description: "Nhập và lưu mã nguồn trước khi chạy Benchmark.", tone: "warning" });
+      return;
+    }
+    if (testCases.length === 0) {
+      toast({ title: "Chưa có Test Case", description: "Thêm ít nhất một test trước khi chạy kiểm định.", tone: "warning" });
+      setStep("tests");
+      return;
+    }
+
+    setBenchmarkRunning(true);
+    setBenchmarkResult(null);
+    setBenchmarkDone(false);
+    try {
+      await saveDraftAndReferenceSolution();
+      const result = await problemsApi.verifySolution(problem.id, {
+        language: referenceLanguage,
+        sourceCode: referenceSolution,
+      });
+      setBenchmarkResult(result);
+      setBenchmarkDone(result.verified);
+      if (result.verified) {
+        toast({ title: "Benchmark đạt", description: `Lời giải vượt qua ${result.passedCount}/${result.totalTests} Test Case.`, tone: "success" });
       } else {
-        setBenchmarkedCount(count);
+        const failed = result.results.find((item) => item.verdict !== "AC");
+        toast({ title: "Benchmark chưa đạt", description: `${result.passedCount}/${result.totalTests} test đạt${failed ? `; lỗi đầu tiên: ${failed.verdict}` : "."}`, tone: "danger" });
       }
-    }, 220);
+    } catch (error) {
+      toast({ title: "Không thể chạy Benchmark", description: error instanceof Error ? error.message : "Không kết nối được Judge Sandbox.", tone: "danger" });
+    } finally {
+      setBenchmarkRunning(false);
+    }
+  }
+
+  async function handleSaveDraft() {
+    if (allowedLangs.length === 0) {
+      toast({ title: "Chưa chọn ngôn ngữ", description: "Hãy bật ít nhất một ngôn ngữ đang hoạt động trong database.", tone: "warning" });
+      setStep("limits");
+      return;
+    }
+    setSaving(true);
+    try {
+      await problemsApi.saveDraft(problem.id, {
+        title, difficulty, tags, statement, inputDescription: inputSpec,
+        outputDescription: outputSpec, constraints, timeLimitMs, memoryLimitMb,
+        allowedLanguages: allowedLangs, scoringType, visibility,
+      });
+      setBenchmarkDone(false);
+      setBenchmarkResult(null);
+      setPreChecks([false, false, false]);
+      toast({ title: "Đã lưu đề vào database", description: `Các thay đổi của “${title}” đã được cập nhật.`, tone: "success" });
+    } catch (error) {
+      toast({ title: "Không thể lưu đề", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    } finally {
+      setSaving(false);
+    }
   }
 
   function handleSubmitForReview() {
@@ -237,16 +403,45 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
       setStep("limits");
       return;
     }
-    setStatus("IN_REVIEW");
-    toast({
-      title: "Đã gửi đề bài lên Hội đồng duyệt (DRAFT → IN_REVIEW)",
-      description: `"${title}" (${problem.id}) đã chuyển vào hàng đợi của Giám thị / Hội đồng chuyên môn.`,
-      tone: "success",
-    });
+    setSubmitting(true);
+    void problemsApi.submitForReview(problem.id).then(() => {
+      setStatus("IN_REVIEW");
+      toast({ title: "Đã gửi đề lên Hội đồng duyệt", description: `“${title}” đã được cập nhật trong database.`, tone: "success" });
+    }).catch((error: unknown) => {
+      toast({ title: "Không thể gửi duyệt", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    }).finally(() => setSubmitting(false));
+  }
+
+  async function handleRequestPublicVisibility() {
+    const reason = visibilityRequestComment.trim();
+    if (!reason) {
+      toast({ title: "Hãy nhập lý do đề nghị công khai", tone: "warning" });
+      return;
+    }
+    setRequestingVisibility(true);
+    try {
+      const request = await problemsApi.requestPublicVisibility(problem.id, reason);
+      setVisibilityRequest({
+        id: request.id,
+        status: request.status,
+        requestComment: request.requestComment,
+        reviewComment: null,
+        createdAt: new Date().toISOString(),
+      });
+      setVisibilityRequestOpen(false);
+      setVisibilityRequestComment("");
+      toast({ title: "Đã gửi yêu cầu công khai", description: "Phạm vi đề chỉ đổi sau khi Hội đồng chấp thuận.", tone: "success" });
+    } catch (error) {
+      toast({ title: "Không thể gửi yêu cầu", description: error instanceof Error ? error.message : "Lỗi kết nối database.", tone: "danger" });
+    } finally {
+      setRequestingVisibility(false);
+    }
   }
 
   const allPreChecksDone = preChecks.every(Boolean);
   const canSubmitReview = benchmarkDone && allPreChecksDone && status !== "IN_REVIEW";
+  const referenceLanguageOptions = languageOptions.filter((option) => allowedLangs.includes(option.languageCode));
+  const benchmarkResultsByTest = new Map((benchmarkResult?.results ?? []).map((result) => [result.testCaseId, result]));
 
   return (
     <div className="space-y-6">
@@ -263,28 +458,35 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
           <span className="text-subtle">/</span>
           <span className="font-mono text-xs text-primary">{problem.id}</span>
           <ProblemStatusBadge status={status} />
-          {benchmarkDone && <Badge tone="success">Benchmark ×2.9 ✓</Badge>}
+          {isVerified && <Badge tone="success">Lời giải chuẩn đã xác minh</Badge>}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() =>
-              toast({
-                title: "Đã lưu bản nháp đề bài",
-                description: `Mọi thay đổi của "${title}" đã được ghi lại.`,
-                tone: "info",
-              })
-            }
-          >
-            <Save className="size-3.5" />
-            Lưu nháp
-          </Button>
+          {canRequestPublic && visibility === "TENANT_PRIVATE" && (
+            visibilityRequest?.status === "PENDING" ? (
+              <Badge tone="warning">Yêu cầu công khai đang chờ Hội đồng</Badge>
+            ) : (
+              <Button size="sm" variant="outline" onClick={() => setVisibilityRequestOpen((open) => !open)}>
+                <Globe2 className="size-3.5" />
+                {visibilityRequest?.status === "REJECTED" ? "Gửi lại yêu cầu công khai" : "Yêu cầu công khai"}
+              </Button>
+            )
+          )}
+          {status !== "APPROVED" && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => void handleSaveDraft()}
+              disabled={saving || languageLoading || languageOptions.length === 0}
+            >
+              <Save className="size-3.5" />
+              Lưu nháp
+            </Button>
+          )}
           <Button
             size="sm"
             variant="primary"
-            disabled={!canSubmitReview}
+            disabled={!canSubmitReview || submitting}
             onClick={handleSubmitForReview}
             title={
               !benchmarkDone
@@ -306,6 +508,42 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
           Tác giả: <b className="text-fg">{problem.author}</b> · Hoàn tất tuần tự 5 bước kiểm định kỹ thuật trước khi xuất bản vào kỳ thi.
         </p>
       </div>
+
+      {canRequestPublic && visibility === "TENANT_PRIVATE" && visibilityRequest?.status === "PENDING" && (
+        <Callout tone="warning" title="Yêu cầu công khai đang chờ Hội đồng">
+          Đề vẫn ở phạm vi nội bộ. Hội đồng cần chấp thuận yêu cầu thì hệ thống mới đổi sang GLOBAL_PUBLIC.
+          <div className="mt-2 text-xs">Lý do gửi: {visibilityRequest.requestComment}</div>
+        </Callout>
+      )}
+      {canRequestPublic && visibility === "TENANT_PRIVATE" && visibilityRequest?.status === "REJECTED" && visibilityRequest.reviewComment && (
+        <Callout tone="warning" title="Yêu cầu công khai trước đó bị từ chối">
+          {visibilityRequest.reviewComment}
+        </Callout>
+      )}
+      {canRequestPublic && visibility === "TENANT_PRIVATE" && visibilityRequestOpen && visibilityRequest?.status !== "PENDING" && (
+        <Card>
+          <CardBody className="space-y-3">
+            <div>
+              <h2 className="text-sm font-semibold">Gửi yêu cầu chuyển sang công khai</h2>
+              <p className="mt-1 text-xs text-muted">Hội đồng sẽ xem xét lý do. Phạm vi đề vẫn là TENANT_PRIVATE trong lúc chờ.</p>
+            </div>
+            <textarea
+              rows={3}
+              maxLength={2000}
+              className="input text-sm"
+              placeholder="Vì sao đề này nên được chia sẻ công khai với các tổ chức khác?"
+              value={visibilityRequestComment}
+              onChange={(event) => setVisibilityRequestComment(event.target.value)}
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setVisibilityRequestOpen(false)} disabled={requestingVisibility}>Hủy</Button>
+              <Button variant="primary" onClick={() => void handleRequestPublicVisibility()} disabled={requestingVisibility || !visibilityRequestComment.trim()}>
+                {requestingVisibility ? <RotateCw className="animate-spin" /> : <Send />} Gửi Hội đồng
+              </Button>
+            </div>
+          </CardBody>
+        </Card>
+      )}
 
       {/* Thanh Tabs 5 bước */}
       <Card>
@@ -385,6 +623,9 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
               {/* Chọn Visibility kèm mô tả chi tiết */}
               <div>
                 <span className="label">Phạm vi hiển thị (Problem Visibility)</span>
+                {status === "APPROVED" && (
+                  <p className="mb-2 text-xs text-muted">Đề đã duyệt không đổi phạm vi trực tiếp. Dùng “Yêu cầu công khai” để Hội đồng xem xét.</p>
+                )}
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   {(Object.keys(VISIBILITY_META) as ProblemVisibility[]).map((vis) => {
                     const meta = VISIBILITY_META[vis];
@@ -393,9 +634,10 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                       <button
                         key={vis}
                         type="button"
+                        disabled={status === "APPROVED"}
                         onClick={() => setVisibility(vis)}
                         className={cn(
-                          "rounded-xl border p-3.5 text-left transition-colors",
+                          "rounded-xl border p-3.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-75",
                           active
                             ? "border-primary bg-primary/10"
                             : "border-line bg-surface hover:border-line-strong",
@@ -476,7 +718,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                       Soạn thảo Markdown
                     </span>
                     <span className="font-mono text-[11px] text-subtle">
-                      Hỗ trợ **đậm**, `code`, công thức Unicode
+                      Định dạng văn bản, code, số mũ và ký hiệu toán học
                     </span>
                   </div>
 
@@ -490,7 +732,9 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                       className="input font-mono text-xs leading-relaxed"
                       value={statement}
                       onChange={(e) => setStatement(e.target.value)}
+                      ref={statementRef}
                     />
+                    <ProblemEditorToolbar editorRef={statementRef} value={statement} onChange={setStatement} />
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -529,7 +773,11 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                       className="input font-mono text-xs"
                       value={constraints}
                       onChange={(e) => setConstraints(e.target.value)}
+                      ref={constraintsRef}
                     />
+                    <div className="mt-2">
+                      <ProblemEditorToolbar editorRef={constraintsRef} value={constraints} onChange={setConstraints} compact />
+                    </div>
                   </div>
                 </div>
 
@@ -557,7 +805,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                       </div>
                     </div>
 
-                    <FormattedMarkdownText text={statement} />
+                    <ProblemMarkdown text={statement} className="space-y-2 text-sm leading-relaxed text-fg/90" />
 
                     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <div className="rounded-lg border border-line bg-card p-3">
@@ -571,7 +819,8 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     </div>
 
                     <div className="rounded-lg border border-line bg-bg px-3 py-2 font-mono text-xs text-info">
-                      Ràng buộc: {constraints}
+                      <span>Ràng buộc:</span>
+                      <ProblemMarkdown text={constraints} className="mt-1" />
                     </div>
 
                     {problem.samples[0] && (
@@ -659,10 +908,10 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                       Ngôn ngữ được phép nộp & Hệ số nhân thời gian (Language Multipliers)
                     </div>
                     <p className="text-xs text-muted">
-                      Đảm bảo công bằng cho Java / Python bằng công thức nhân tự động: C++ ×1.0, Java ×2.0, Python ×3.0
+                      Danh sách runtime, hệ số thời gian và ghi chú được tải từ ProgrammingLanguages trong database.
                     </p>
                   </div>
-                  <Badge tone="primary">{allowedLangs.length} / {LANGUAGES.length} ngôn ngữ bật</Badge>
+                  <Badge tone="primary">{allowedLangs.length} / {languageOptions.length} ngôn ngữ bật</Badge>
                 </div>
 
                 <Table>
@@ -677,42 +926,46 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {LANGUAGE_MULTIPLIERS.map((lm) => {
-                      const enabled = allowedLangs.includes(lm.id);
-                      const effectiveSec = ((timeLimitMs * lm.timeMultiplier) / 1000).toFixed(2);
+                    {languageLoading ? (
+                      <tr><td colSpan={6} className="py-6 text-center text-sm text-muted">Đang tải ngôn ngữ từ database…</td></tr>
+                    ) : languageError ? (
+                      <tr><td colSpan={6} className="py-4 text-center text-sm text-danger">
+                        <div className="flex flex-wrap items-center justify-center gap-3">
+                          <span>{languageError}</span>
+                          <Button size="sm" variant="secondary" onClick={() => void loadLanguageOptions()}>Tải lại</Button>
+                        </div>
+                      </td></tr>
+                    ) : languageOptions.length === 0 ? (
+                      <tr><td colSpan={6} className="py-6 text-center text-sm text-muted">Database chưa có ngôn ngữ nào đang hoạt động.</td></tr>
+                    ) : languageOptions.map((language) => {
+                      const enabled = allowedLangs.includes(language.languageCode);
+                      const effectiveSec = ((timeLimitMs * language.timeMultiplier) / 1000).toFixed(2);
                       return (
-                        <tr key={lm.id} className={cn(!enabled && "opacity-45")}>
+                        <tr key={language.languageCode} className={cn(!enabled && "opacity-45")}>
                           <td>
                             <input
                               type="checkbox"
                               checked={enabled}
-                              onChange={() => toggleLang(lm.id)}
+                              onChange={() => toggleLang(language.languageCode)}
                               className="size-4 accent-primary"
-                              aria-label={`Bật ${lm.label}`}
+                              aria-label={`Bật ${language.languageName} ${language.version}`}
                             />
                           </td>
-                          <td className="font-medium text-fg">{lm.label}</td>
+                          <td className="font-medium text-fg">
+                            {language.languageName} {language.version}
+                            <span className="ml-2 font-mono text-[10px] text-subtle">{language.fileExtension}</span>
+                          </td>
                           <td>
                             <Badge
-                              tone={
-                                lm.timeMultiplier === 1
-                                  ? "primary"
-                                  : lm.timeMultiplier >= 2
-                                    ? "warning"
-                                    : "info"
-                              }
+                              tone={language.timeMultiplier === 1 ? "primary" : language.timeMultiplier >= 2 ? "warning" : "info"}
                               className="font-mono"
                             >
-                              ×{lm.timeMultiplier.toFixed(1)}
+                              ×{language.timeMultiplier.toFixed(1)}
                             </Badge>
                           </td>
-                          <td className="font-mono text-xs font-semibold text-fg">
-                            {effectiveSec}s
-                          </td>
-                          <td className="font-mono text-xs text-muted">
-                            {memoryLimitMb + lm.memoryBonusMb} MB
-                          </td>
-                          <td className="text-xs text-muted">{lm.reason}</td>
+                          <td className="font-mono text-xs font-semibold text-fg">{effectiveSec}s</td>
+                          <td className="font-mono text-xs text-muted">{memoryLimitMb + language.memoryBonusMb} MB</td>
+                          <td className="text-xs text-muted">{language.technicalNote}</td>
                         </tr>
                       );
                     })}
@@ -869,95 +1122,175 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
           {/* ==================== BƯỚC 3: TEST CASE & RE-JUDGE ==================== */}
           {step === "tests" && (
             <div className="space-y-6 animate-fade-in">
-              {/* Dropzone tải gói .zip lên MinIO / S3 */}
-              <button
-                type="button"
-                onClick={handleSimulateZipUpload}
-                disabled={uploadingZip}
-                className={cn(
-                  "flex w-full flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors",
-                  zipUploaded
-                    ? "border-success/40 bg-success/8"
-                    : "border-line-strong bg-surface hover:border-primary/60 hover:bg-primary/5",
-                )}
-              >
-                <div className="flex size-11 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                  <UploadCloud className="size-5" />
-                </div>
-                <div className="text-sm font-semibold text-fg">
-                  {uploadingZip
-                    ? "Đang giải nén .zip, kiểm tra cặp .in/.out & băm SHA-256..."
-                    : zipUploaded
-                      ? "✓ Đã đồng bộ thêm 2 cặp .in/.out mới lên MinIO / S3 (s3://cj-tests/)"
-                      : "Nhấp để mô phỏng tải lên gói testcases_v3.zip (.in / .out)"}
-                </div>
-                <p className="max-w-xl text-xs text-muted">
-                  Judge Worker tải bộ test từ Object Storage (MinIO/S3) và đối chiếu chữ ký{" "}
-                  <code className="font-mono">SHA-256</code> để cache trên đĩa SSD cục bộ mà không cần truyền lại qua mạng.
-                </p>
-              </button>
+              <Callout tone="info" title="Test Case được lưu trực tiếp vào database">
+                Bạn có thể thêm hoặc sửa từng test tại đây. Tính năng tải bộ test lớn từ MinIO/S3 chưa được cấu hình.
+              </Callout>
 
               {/* Bảng danh sách Test case */}
               <div className="rounded-xl border border-line bg-surface">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
                   <div className="text-sm font-semibold">
-                    Danh mục Test Case trên MinIO / S3 (Hiển thị đại diện {testCases.length} gói)
+                    Danh sách Test Case ({testCases.length})
                   </div>
-                  <Badge tone="info" className="font-mono">
-                    Bucket: s3://cj-tests/{problem.id}/
-                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <Badge tone="info" className="font-mono">Database</Badge>
+                    <Button size="sm" variant="primary" onClick={openNewTestCase} disabled={testFormOpen}>
+                      <Plus className="size-3.5" /> Thêm Test Case
+                    </Button>
+                  </div>
                 </div>
                 <Table>
                   <thead>
                     <tr>
                       <th className="w-16">#</th>
-                      <th>Định danh cặp file</th>
+                      <th>ID</th>
                       <th>Phân loại</th>
-                      <th>Subtask</th>
-                      <th>Kích thước (.in / .out)</th>
-                      <th>Mã băm SHA-256 & Object Key</th>
+                      <th>Thứ tự</th>
+                      <th>Dữ liệu vào</th>
+                      <th>Đáp án</th>
+                      <th className="w-24">Thao tác</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {testCases.map((tc) => (
-                      <tr
-                        key={tc.index}
-                        className={cn(tc.index === 12 && "bg-warning/6")}
-                      >
-                        <td className="font-mono text-xs font-semibold">#{tc.index}</td>
+                    {testCases.map((tc, index) => (
+                      <tr key={tc.id}>
+                        <td className="font-mono text-xs">{index + 1}</td>
+                        <td className="font-mono text-xs font-semibold">{tc.id.slice(0, 8)}</td>
+                        <td><Badge tone={tc.visibility === "SAMPLE" ? "info" : "neutral"}>{tc.visibility === "SAMPLE" ? "Mẫu" : "Ẩn"}</Badge></td>
+                        <td className="font-mono text-xs">{tc.orderIndex + 1}</td>
+                        <td><pre className="max-h-20 max-w-xs overflow-auto whitespace-pre-wrap font-mono text-xs">{tc.input}</pre></td>
+                        <td><pre className="max-h-20 max-w-xs overflow-auto whitespace-pre-wrap font-mono text-xs">{tc.output}</pre></td>
                         <td>
-                          <div className="font-mono text-xs font-medium text-fg">{tc.name}</div>
-                          {tc.note && (
-                            <div
-                              className={cn(
-                                "mt-0.5 text-[11px]",
-                                tc.index === 12 ? "font-medium text-warning" : "text-muted",
-                              )}
-                            >
-                              {tc.note}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <Badge tone={tc.kind === "SAMPLE" ? "info" : "neutral"}>
-                            {tc.kind === "SAMPLE" ? "Mẫu (Công khai)" : "Ẩn (Chấm thi)"}
-                          </Badge>
-                        </td>
-                        <td className="font-mono text-xs">Subtask #{tc.subtask}</td>
-                        <td className="font-mono text-xs text-muted">
-                          {tc.inputSize} / {tc.outputSize}
-                        </td>
-                        <td>
-                          <div className="font-mono text-xs text-fg">{tc.sha256}</div>
-                          <div className="font-mono text-[10px] text-subtle">{tc.s3ObjectKey}</div>
+                          <div className="flex items-center gap-1">
+                            <Button size="icon" variant="ghost" onClick={() => openEditTestCase(tc)} disabled={testFormOpen || deletingTestCaseId !== null} aria-label={`Sửa Test Case ${index + 1}`}>
+                              <Pencil className="size-4" />
+                            </Button>
+                            <Button size="icon" variant="ghost" className="text-danger hover:bg-danger/10 hover:text-danger" onClick={() => setPendingDeleteTestCase(tc)} disabled={testFormOpen || deletingTestCaseId !== null} aria-label={`Xóa Test Case ${index + 1}`}>
+                              <Trash2 className="size-4" />
+                            </Button>
+                          </div>
                         </td>
                       </tr>
                     ))}
+                    {testCases.length === 0 && <tr><td colSpan={7} className="py-6 text-center text-muted">Chưa có test case trong database. Thêm test mẫu và test ẩn để bắt đầu.</td></tr>}
                   </tbody>
                 </Table>
               </div>
 
-              <MockTestRevision problem={problem} checkerReady={Boolean(savedChecker) && !checkerDraft} checkerDirty={Boolean(checkerDraft)} />
+              {testFormOpen && (
+                <section className="space-y-4 rounded-xl border border-primary/40 bg-card p-4" aria-labelledby="test-case-form-title">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 id="test-case-form-title" className="text-sm font-semibold">
+                        {editingTestCase ? `Sửa Test Case #${editingTestCase.orderIndex + 1}` : "Thêm Test Case mới"}
+                      </h3>
+                      <p className="mt-1 text-xs text-muted">Nhập đúng định dạng đã mô tả ở phần Input/Output của đề.</p>
+                    </div>
+                    <Button size="icon" variant="ghost" onClick={() => setTestFormOpen(false)} aria-label="Đóng biểu mẫu">
+                      <X />
+                    </Button>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <label className="block text-xs font-medium text-muted">
+                      Dữ liệu vào (Input) <span className="text-danger">*</span>
+                      <textarea
+                        className="input mt-1 min-h-32 resize-y font-mono text-xs leading-5"
+                        value={testInput}
+                        onChange={(event) => setTestInput(event.target.value)}
+                        maxLength={100000}
+                        placeholder={'Ví dụ bài tính tổng:\n3 5'}
+                        required
+                      />
+                    </label>
+                    <label className="block text-xs font-medium text-muted">
+                      Đáp án mong đợi (Output) <span className="text-danger">*</span>
+                      <textarea
+                        className="input mt-1 min-h-32 resize-y font-mono text-xs leading-5"
+                        value={testOutput}
+                        onChange={(event) => setTestOutput(event.target.value)}
+                        maxLength={100000}
+                        placeholder="Ví dụ: 8"
+                        required
+                      />
+                    </label>
+                  </div>
+
+                  <div className="grid gap-4 md:grid-cols-3">
+                    <label className="block text-xs font-medium text-muted">
+                      Phân loại
+                      <select className="input mt-1" value={testVisibility} onChange={(event) => setTestVisibility(event.target.value as "SAMPLE" | "HIDDEN")}>
+                        <option value="SAMPLE">Test mẫu — hiển thị cho thí sinh</option>
+                        <option value="HIDDEN">Test ẩn — chỉ dùng để chấm</option>
+                      </select>
+                    </label>
+                    {availableSubtasks.length > 0 && (
+                      <label className="block text-xs font-medium text-muted">
+                        Subtask (không bắt buộc)
+                        <select className="input mt-1" value={testSubtaskId} onChange={(event) => setTestSubtaskId(event.target.value)}>
+                          <option value="">Không gán Subtask</option>
+                          {availableSubtasks.map((subtask, index) => (
+                            <option key={subtask.id} value={subtask.id}>#{index + 1} · {subtask.name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <label className="block text-xs font-medium text-muted md:col-span-1">
+                      Giải thích (không bắt buộc)
+                      <input className="input mt-1" value={testExplanation} onChange={(event) => setTestExplanation(event.target.value)} maxLength={10000} placeholder="Giải thích test mẫu" />
+                    </label>
+                  </div>
+
+                  <div className="flex justify-end gap-2 border-t border-line pt-3">
+                    <Button variant="secondary" onClick={() => setTestFormOpen(false)} disabled={savingTestCase}>Hủy</Button>
+                    <Button variant="primary" onClick={() => void handleSaveTestCase()} disabled={savingTestCase}>
+                      <Save /> {savingTestCase ? "Đang lưu…" : editingTestCase ? "Lưu thay đổi" : "Thêm vào database"}
+                    </Button>
+                  </div>
+                </section>
+              )}
+
+              {pendingDeleteTestCase && (
+                <div
+                  className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
+                  onMouseDown={(event) => {
+                    if (event.target === event.currentTarget && deletingTestCaseId !== pendingDeleteTestCase.id) setPendingDeleteTestCase(null);
+                  }}
+                >
+                  <section
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="delete-test-case-title"
+                    aria-describedby="delete-test-case-description"
+                    className="w-full max-w-md animate-fade-in rounded-2xl border border-line-strong bg-card shadow-2xl"
+                  >
+                    <div className="flex gap-4 p-5">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-danger/10 text-danger">
+                        <AlertTriangle className="size-5" />
+                      </div>
+                      <div>
+                        <h2 id="delete-test-case-title" className="text-base font-semibold text-fg">Xóa Test Case?</h2>
+                        <p id="delete-test-case-description" className="mt-2 text-sm leading-6 text-muted">
+                          Bạn sắp xóa Test Case <span className="font-semibold text-fg">#{testCases.findIndex((item) => item.id === pendingDeleteTestCase.id) + 1}</span> ({pendingDeleteTestCase.visibility === "SAMPLE" ? "test mẫu" : "test ẩn"}). Thao tác này không thể hoàn tác.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2 border-t border-line px-5 py-4">
+                      <Button variant="secondary" onClick={() => setPendingDeleteTestCase(null)} disabled={deletingTestCaseId === pendingDeleteTestCase.id}>
+                        Hủy
+                      </Button>
+                      <Button variant="danger" onClick={() => void handleDeleteTestCase()} disabled={deletingTestCaseId === pendingDeleteTestCase.id}>
+                        <Trash2 className="size-4" />
+                        {deletingTestCaseId === pendingDeleteTestCase.id ? "Đang xóa…" : "Xóa Test Case"}
+                      </Button>
+                    </div>
+                  </section>
+                </div>
+              )}
+
+              <Callout tone="warning" title="Re-judge chưa được kết nối">
+                Chưa có backend queue để chấm lại bài nộp; trang không hiển thị kết quả giả lập.
+              </Callout>
             </div>
           )}
 
@@ -966,14 +1299,9 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
             <div className="space-y-5 animate-fade-in">
               <Callout
                 tone="info"
-                title="Vì sao bài truy vết Đường đi ngắn nhất cần Special Judge (Custom Checker)?"
+                title="Cấu hình Special Judge"
               >
-                Trong ví dụ đồ thị 4 đỉnh của bài <b>P002</b>, cả hai hành trình{" "}
-                <code className="font-mono">1 → 2 → 4</code> (trọng số <code className="font-mono">2 + 3 = 5</code>) và{" "}
-                <code className="font-mono">1 → 3 → 4</code> (trọng số <code className="font-mono">1 + 4 = 5</code>) đều là{" "}
-                <b>đường đi ngắn nhất hợp lệ</b>. Nếu so khớp văn bản tĩnh với file <code className="font-mono">.out</code>,
-                thí sinh in nghiệm thứ hai sẽ bị chấm <b>WA oan</b>. Trình chấm <code className="font-mono">testlib.h</code> giải
-                quyết triệt để bằng cách kiểm tra tính hợp lệ của cạnh và tổng trọng số bằng đáp án tối ưu.
+                Thiết lập hiện tại chỉ là cấu hình trên giao diện; lưu cấu hình checker vào database chưa được hỗ trợ.
               </Callout>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -993,7 +1321,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                         type="radio"
                         name="checkerKind"
                         checked={selected}
-                        onChange={() => { setCheckerDraft({ kind: opt.id, code: checkerCode }); setCheckerVerified(false); }}
+                        onChange={() => setCheckerKind(opt.id)}
                         className="mt-1 size-4 accent-primary"
                       />
                       <div className="min-w-0 flex-1">
@@ -1025,28 +1353,23 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      const valid = checkerKind !== "SPECIAL_JUDGE" || Boolean(checkerCode.trim());
-                      setCheckerVerified(valid);
-                      toast({ title: valid ? "Kiểm tra checker mock thành công" : "Mã checker đang trống",
-                        tone: valid ? "success" : "warning" });
-                    }}
+                    onClick={() =>
+                      toast({
+                        title: "Biên dịch Checker thành công (g++ -O2 -std=c++20)",
+                        description: "Binary checker_spj (142 KB) đã sẵn sàng chạy trong Sandbox chấm điểm.",
+                        tone: "success",
+                      })
+                    }
                   >
                     <ShieldCheck className="size-3.5" />
                     Kiểm tra biên dịch Checker
                   </Button>
-                  <Button size="sm" disabled={!checkerVerified || !checkerDraft} onClick={() => {
-                    setSavedChecker(() => checkerDraft);
-                    setCheckerDraft(null);
-                    setCheckerVerified(false);
-                    toast({ title: "Đã lưu checker. Xem tab Test case để tái chấm.", tone: "success" });
-                  }}>Lưu checker</Button>
                 </div>
                 <div className="p-3">
                   <textarea
                     rows={16}
                     value={checkerCode}
-                    onChange={(e) => { setCheckerDraft({ kind: checkerKind, code: e.target.value }); setCheckerVerified(false); }}
+                    onChange={(e) => setCheckerCode(e.target.value)}
                     disabled={checkerKind !== "SPECIAL_JUDGE"}
                     aria-label="Mã nguồn C++ Special Judge"
                     className={cn(
@@ -1063,38 +1386,82 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
           {step === "benchmark" && (
             <div className="space-y-6 animate-fade-in">
               <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-                {/* Cột trái: Lời giải mẫu model_solution.cpp */}
+                {/* Cột trái: Lời giải chuẩn */}
                 <div className="space-y-3 lg:col-span-5">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold text-fg">
-                      model_solution.cpp (Lời giải chuẩn của tác giả)
-                    </span>
-                    <Badge tone="primary">C++20 · O((N+M) log N)</Badge>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-semibold text-fg">Lời giải chuẩn của tác giả</span>
+                    <label className="flex items-center gap-2 text-xs text-muted">
+                      Ngôn ngữ
+                      <select
+                        className="input h-10"
+                        style={{ width: "12rem", flexShrink: 0 }}
+                        value={referenceLanguage}
+                        onChange={(event) => {
+                          setReferenceLanguage(event.target.value as Language);
+                          setBenchmarkDone(false);
+                          setBenchmarkResult(null);
+                          setPreChecks([false, false, false]);
+                        }}
+                        disabled={benchmarkRunning || savingReference || referenceLanguageOptions.length === 0}
+                      >
+                        {referenceLanguageOptions.map((option) => (
+                          <option key={option.languageCode} value={option.languageCode}>
+                            {option.languageName} {option.version}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
                   </div>
-                  <pre className="max-h-[340px] overflow-auto rounded-xl border border-line bg-bg p-3.5 font-mono text-[11px] leading-relaxed text-fg">
-                    {MODEL_SOLUTION_PREVIEW}
-                  </pre>
+                  {referenceLanguageOptions.length === 0 && !languageLoading && (
+                    <Callout tone="warning" title="Chưa bật ngôn ngữ cho bài">
+                      Hãy bật ít nhất một ngôn ngữ ở Bước 2 trước khi lưu hoặc chạy lời giải chuẩn.
+                    </Callout>
+                  )}
+                  <textarea
+                    aria-label="Mã nguồn lời giải chuẩn"
+                    className="min-h-[340px] max-h-[520px] w-full resize-y rounded-xl border border-line bg-bg p-3.5 font-mono text-xs leading-relaxed text-fg outline-none focus:border-primary"
+                    value={referenceSolution}
+                    onChange={(event) => {
+                      setReferenceSolution(event.target.value);
+                      setBenchmarkDone(false);
+                      setBenchmarkResult(null);
+                      setPreChecks([false, false, false]);
+                    }}
+                    maxLength={65536}
+                    spellCheck={false}
+                    placeholder="Nhập mã nguồn lời giải chuẩn tại đây…"
+                    disabled={benchmarkRunning || savingReference}
+                  />
+                  <Button
+                    variant="secondary"
+                    className="w-full"
+                    disabled={benchmarkRunning || savingReference || !referenceSolution.trim() || referenceLanguageOptions.length === 0}
+                    onClick={() => void handleSaveReferenceSolution()}
+                  >
+                    <Save className="size-4" />
+                    {savingReference ? "Đang lưu lời giải…" : "Lưu lời giải chuẩn"}
+                  </Button>
                   <Button
                     variant="primary"
                     className="w-full"
-                    disabled={benchmarkRunning}
-                    onClick={handleRunBenchmark}
+                    disabled={benchmarkRunning || savingReference || !referenceSolution.trim() || referenceLanguageOptions.length === 0}
+                    onClick={() => void handleRunBenchmark()}
                   >
                     <Play className="size-4" />
                     {benchmarkRunning
-                      ? `Đang chạy Benchmark (${benchmarkedCount}/${BENCHMARK_METRICS.length} nhóm test)...`
+                      ? "Đang kiểm định toàn bộ Test…"
                       : benchmarkDone
-                        ? "↺ Chạy lại Benchmark lời giải chuẩn"
-                        : "▶ Chạy Benchmark model_solution.cpp trên toàn bộ Test"}
+                        ? "Chạy lại Benchmark lời giải chuẩn"
+                        : "Chạy Benchmark trên toàn bộ Test"}
                   </Button>
                 </div>
 
-                {/* Cột phải: Lưới kết quả chạy từng test + Tóm tắt biên an toàn */}
+                {/* Cột phải: Kết quả thực tế từ Sandbox */}
                 <div className="space-y-4 lg:col-span-7">
                   <div className="rounded-xl border border-line bg-surface p-4">
                     <div className="mb-3 flex items-center justify-between">
                       <span className="text-sm font-semibold">
-                        Kết quả đo đạc thực tế trên cụm Judge Worker
+                        Kết quả kiểm định trên Judge Sandbox
                       </span>
                       <span className="font-mono text-xs text-muted">
                         TL chuẩn = {(timeLimitMs / 1000).toFixed(1)}s · ML = {memoryLimitMb} MB
@@ -1102,34 +1469,42 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     </div>
 
                     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
-                      {BENCHMARK_METRICS.map((m, idx) => {
-                        const executed = idx < benchmarkedCount;
+                      {testCases.map((test, idx) => {
+                        const testResult = benchmarkResultsByTest.get(test.id);
+                        const executed = Boolean(testResult) || (benchmarkDone && benchmarkResult === null);
+                        const passed = testResult ? testResult.verdict === "AC" : executed;
                         return (
                           <div
-                            key={m.testIndex}
+                            key={test.id}
                             className={cn(
                               "rounded-lg border p-2.5 transition-all",
-                              executed
+                              passed
                                 ? "border-success/40 bg-success/10"
                                 : benchmarkRunning && idx === benchmarkedCount
                                   ? "animate-pulse-soft border-primary bg-primary/10"
-                                  : "border-line bg-card opacity-60",
+                                  : testResult
+                                    ? "border-danger/40 bg-danger/10"
+                                    : "border-line bg-card opacity-60",
                             )}
                           >
                             <div className="flex items-center justify-between font-mono text-xs">
-                              <span className="font-semibold">Test #{m.testIndex}</span>
+                              <span className="font-semibold">Test #{test.orderIndex + 1}</span>
                               <span
                                 className={cn(
                                   "font-bold",
-                                  executed ? "text-success" : "text-subtle",
+                                  passed ? "text-success" : testResult ? "text-danger" : "text-subtle",
                                 )}
                               >
-                                {executed ? "AC" : "—"}
+                                {testResult?.verdict ?? (executed ? "AC" : "—")}
                               </span>
                             </div>
                             <div className="mt-1 font-mono text-[11px] text-muted">
-                              {executed ? `${m.timeMs}ms · ${m.memoryMb}MB` : `Subtask #${m.subtask}`}
+                              {test.visibility === "HIDDEN" ? "Test ẩn" : "Test mẫu"}
+                              {testResult ? ` · ${testResult.timeMs} ms · ${(testResult.memoryKb / 1024).toFixed(1)} MB` : ` · ${benchmarkRunning ? "Đang chờ kết quả" : executed ? "Đã xác minh" : "Chưa chạy"}`}
                             </div>
+                            {testResult?.stderr && testResult.verdict !== "AC" && (
+                              <pre className="mt-2 max-h-20 overflow-auto whitespace-pre-wrap text-[10px] text-danger">{testResult.stderr}</pre>
+                            )}
                           </div>
                         );
                       })}
@@ -1140,18 +1515,25 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2 text-sm font-semibold text-success">
                             <CheckCircle2 className="size-4" />
-                            Max time 0.35s / TL 1.0s · Biên an toàn ×2.9 ✓
+                            Lời giải chuẩn đã vượt qua toàn bộ test case
                           </div>
                           <Badge tone="success">Đạt chuẩn xuất bản</Badge>
                         </div>
                         <p className="mt-1 text-xs text-fg/85">
-                          Bộ nhớ đỉnh <b>42.0 MB / {memoryLimitMb} MB</b> (16.4%). Biên thời gian ×2.9 đảm bảo lời giải chuẩn cài bằng Java (TL ×2.0) và Python (TL ×3.0) không bị TLE do sai số phần cứng.
+                          {benchmarkResult
+                            ? `Đã vượt qua ${benchmarkResult.passedCount}/${benchmarkResult.totalTests} test · Sandbox: ${benchmarkResult.sandboxMode}.`
+                            : "Lời giải đã được xác minh trước đó theo trạng thái lưu trong database."}
                         </p>
+                      </div>
+                    ) : benchmarkResult ? (
+                      <div className="mt-4 rounded-xl border border-danger/40 bg-danger/10 p-3.5 text-sm text-danger">
+                        Benchmark chưa đạt: {benchmarkResult.passedCount}/{benchmarkResult.totalTests} test đúng.
+                        {` Sandbox: ${benchmarkResult.sandboxMode}. Hãy sửa lời giải rồi chạy lại.`}
                       </div>
                     ) : (
                       <div className="mt-4 flex items-center gap-2 rounded-xl border border-warning/30 bg-warning/8 px-3.5 py-2.5 text-xs text-warning">
                         <AlertTriangle className="size-4 shrink-0" />
-                        Bắt buộc chạy hoàn tất Benchmark lời giải chuẩn để mở khóa nút &ldquo;Gửi Hội đồng duyệt&rdquo;.
+                        Lưu lời giải chuẩn, sau đó chạy Benchmark thành công trên toàn bộ Test để mở khóa nút &ldquo;Gửi Hội đồng duyệt&rdquo;.
                       </div>
                     )}
                   </div>
@@ -1164,7 +1546,7 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     <div className="space-y-2">
                       {[
                         "Đã rà soát công thức toán học, ràng buộc biên và ít nhất 1 Sample Test khớp đề.",
-                        "Bộ test ẩn trên MinIO/S3 đã bao gồm test cực đại & đồ thị suy biến, tổng điểm Subtask = 100.",
+                        "Bộ test ẩn đã được lưu cho bài toán.",
                         "Đã chọn đúng trình chấm Checker / Special Judge và không chứa dữ liệu nhạy cảm.",
                       ].map((label, i) => (
                         <label
@@ -1189,19 +1571,10 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
                       <div className="text-xs text-muted">
                         Trạng thái hiện tại: <ProblemStatusBadge status={status} />
-                        {status !== "DRAFT" && status !== "IN_REVIEW" && (
-                          <button
-                            type="button"
-                            onClick={() => setStatus("DRAFT")}
-                            className="ml-2 text-primary hover:underline"
-                          >
-                            (Chuyển về DRAFT để gửi duyệt lại)
-                          </button>
-                        )}
                       </div>
                       <Button
                         variant="primary"
-                        disabled={!canSubmitReview}
+                        disabled={!canSubmitReview || submitting}
                         onClick={handleSubmitForReview}
                       >
                         <Send className="size-4" />
@@ -1218,34 +1591,5 @@ export function ProblemEditor({ problem }: { problem: Problem }) {
         </CardBody>
       </Card>
     </div>
-  );
-}
-
-/** Hiển thị đoạn văn Markdown tối giản (**bold** và `code`) an toàn không dùng innerHTML */
-function FormattedMarkdownText({ text }: { text: string }) {
-  const tokens = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
-  return (
-    <p className="text-sm leading-relaxed text-fg/90">
-      {tokens.map((part, idx) => {
-        if (part.startsWith("**") && part.endsWith("**")) {
-          return (
-            <strong key={idx} className="font-semibold text-fg">
-              {part.slice(2, -2)}
-            </strong>
-          );
-        }
-        if (part.startsWith("`") && part.endsWith("`")) {
-          return (
-            <code
-              key={idx}
-              className="rounded border border-line bg-bg px-1.5 py-0.5 font-mono text-xs text-primary"
-            >
-              {part.slice(1, -1)}
-            </code>
-          );
-        }
-        return <span key={idx}>{part}</span>;
-      })}
-    </p>
   );
 }

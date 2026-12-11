@@ -21,7 +21,7 @@ const QUICK_PROMPTS = [
   "Cho em xin code đáp án",
 ] as const;
 
-function generateSocraticReply(question: string, problem: Problem, lastVerdict?: Verdict): { text: string; tag: string } {
+function generateSocraticReply(question: string, problem: Pick<Problem, "id" | "title" | "constraints" | "timeLimitMs" | "memoryLimitMb">, lastVerdict?: Verdict): { text: string; tag: string } {
   const q = question.toLowerCase();
 
   // Quy tắc Socratic số 1: TUYỆT ĐỐI KHÔNG đưa code lời giải hoàn chỉnh
@@ -71,7 +71,7 @@ export function AiTutorTab({
   contestMode,
   onSwitchToPractice,
 }: {
-  problem: Problem;
+  problem: Pick<Problem, "id" | "title" | "constraints" | "timeLimitMs" | "memoryLimitMb">;
   language: Language;
   code: string;
   lastVerdict?: Verdict;

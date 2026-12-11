@@ -1,18 +1,12 @@
 "use client";
 
-import { APP_ENV } from "@/lib/config/env";
-import { LiveScreen } from "@/components/live/live-workspace";
-
-
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CalendarClock,
   Clock,
   Eye,
   Film,
-  Medal,
   Plus,
   ShieldCheck,
   Snowflake,
@@ -22,7 +16,6 @@ import {
   X,
 } from "lucide-react";
 import { RoleGuard } from "@/components/layout/role-guard";
-import { ContestLifecycleStepper } from "@/components/contest/lifecycle-stepper";
 import { Badge, ContestStatusBadge, DifficultyBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, StatCard } from "@/components/ui/card";
@@ -30,10 +23,9 @@ import { Callout, PageHeader } from "@/components/ui/misc";
 import { Segmented } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
 import { useApp } from "@/context/app-context";
-import { phaseAt, useMockContests, useMockNow } from "@/lib/mock/contest-session";
-import { PROBLEMS } from "@/lib/mock/problems";
+import { contestsApi, type AvailableContestProblem } from "@/lib/api/services/contests.api";
 import { formatDurationVi, formatIsoDateTime } from "@/lib/scoring";
-import { type Contest, type ScoringType } from "@/lib/types";
+import type { Contest, ScoringType } from "@/lib/types";
 import { cn, formatNumber } from "@/lib/utils";
 
 type ContestFilter = "all" | "active" | "upcoming" | "past";
@@ -44,18 +36,13 @@ function matchesFilter(contest: Contest, filter: ContestFilter): boolean {
   if (filter === "upcoming") return contest.status === "SCHEDULED" || contest.status === "DRAFT";
   return (
     contest.status === "ENDED" ||
-    contest.status === "SYSTEM_REJUDGE" ||
-    contest.status === "FINALIZED"
+    contest.status === "CANCELLED"
   );
 }
 
 export default function ContestsPage() {
-  return <DemoPage />;
-}
-
-function DemoPage() {
   return (
-    <RoleGuard roles={["CT", "PS", "PR", "TA"]}>
+    <RoleGuard roles={["CT", "PS", "PR", "TA", "SA"]}>
       <ContestsContent />
     </RoleGuard>
   );
@@ -63,12 +50,15 @@ function DemoPage() {
 
 function ContestsContent() {
   const { role, tenant } = useApp();
-  const router = useRouter();
-  const now = useMockNow();
-  const { contests, update } = useMockContests(tenant.slug);
   const { toast } = useToast();
 
   const [filter, setFilter] = useState<ContestFilter>("all");
+  const [contests, setContests] = useState<Contest[]>([]);
+  const [availableProblems, setAvailableProblems] = useState<AvailableContestProblem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [formPending, setFormPending] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
 
   // State biểu mẫu tạo kỳ thi mới
@@ -77,22 +67,47 @@ function ContestsContent() {
     "Kỳ thi kiểm tra năng lực thuật toán trên môi trường Docker Sandbox cô lập.",
   );
   const [scoringType, setScoringType] = useState<ScoringType>("ACM_ICPC");
-  const [startDate, setStartDate] = useState("");
+  const [startDate, setStartDate] = useState(() => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    tomorrow.setMinutes(tomorrow.getMinutes() - tomorrow.getTimezoneOffset());
+    return tomorrow.toISOString().slice(0, 10);
+  });
   const [startTime, setStartTime] = useState("08:30");
   const [durationMinutes, setDurationMinutes] = useState(150);
   const [freezeMinutes, setFreezeMinutes] = useState(45);
-  const [selectedProblemIds, setSelectedProblemIds] = useState<string[]>(["P001", "P004", "P006"]);
+  const [selectedProblemIds, setSelectedProblemIds] = useState<string[]>([]);
   const [proctoring, setProctoring] = useState(true);
   const [codePlayback, setCodePlayback] = useState(false);
 
-  const canCreate = role === "PS" || role === "TA" || role === "ALL";
-  const allContests = contests.map((contest) => phaseAt(contest, now))
-    .filter((contest) => role !== "CT" || contest.status !== "DRAFT");
+  const canCreate = role === "PS" || role === "TA" || role === "SA";
+  const canViewDrafts = role === "PS" || role === "PR" || role === "TA" || role === "SA";
+  const allContests = canViewDrafts ? contests : contests.filter((contest) => contest.status !== "DRAFT");
   const filtered = allContests.filter((c) => matchesFilter(c, filter));
 
   const activeCount = allContests.filter((c) => matchesFilter(c, "active")).length;
   const upcomingCount = allContests.filter((c) => matchesFilter(c, "upcoming")).length;
   const pastCount = allContests.filter((c) => matchesFilter(c, "past")).length;
+
+  useEffect(() => {
+    let cancelled = false;
+    const ctx = { tenantSlug: tenant.slug };
+    setLoading(true);
+    setLoadError(null);
+    void Promise.all([
+      contestsApi.list(ctx),
+      canCreate ? contestsApi.listAvailableProblems(ctx) : Promise.resolve([]),
+    ])
+      .then(([contestItems, problemItems]) => {
+        if (cancelled) return;
+        setContests(contestItems);
+        setAvailableProblems(problemItems);
+      })
+      .catch((cause: unknown) => {
+        if (!cancelled) setLoadError(cause instanceof Error ? cause.message : "Không tải được danh sách kỳ thi.");
+      })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [canCreate, tenant.slug]);
 
   function toggleProblem(id: string) {
     setSelectedProblemIds((prev) =>
@@ -100,19 +115,9 @@ function ContestsContent() {
     );
   }
 
-  function reorderProblem(id: string, direction: number) {
-    setSelectedProblemIds((current) => {
-      const index = current.indexOf(id);
-      const other = index + direction;
-      if (index < 0 || other < 0 || other >= current.length) return current;
-      const next = [...current];
-      [next[index], next[other]] = [next[other], next[index]];
-      return next;
-    });
-  }
-
-  function handleCreateSubmit(e: React.FormEvent) {
+  async function handleCreateSubmit(e: React.FormEvent) {
     e.preventDefault();
+    setFormError(null);
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       toast({
@@ -130,65 +135,69 @@ function ContestsContent() {
       });
       return;
     }
-
-    if (!startDate || !startTime || !Number.isFinite(durationMinutes) || durationMinutes < 1 ||
-        !Number.isFinite(freezeMinutes) || freezeMinutes < 0 || freezeMinutes >= durationMinutes) {
-      toast({ title: "Kiểm tra lịch và thời lượng đóng băng", tone: "warning" });
+    if (freezeMinutes > durationMinutes) {
+      setFormError("Thời gian đóng băng không được dài hơn thời lượng kỳ thi.");
       return;
     }
-    if (scoringType === "IOI" && selectedProblemIds.some((id) => !PROBLEMS.find((problem) => problem.id === id)?.subtasks?.length)) {
-      toast({ title: "Chọn các bài có subtask cho kỳ thi IOI", tone: "warning" });
-      return;
-    }
-    const newContest: Contest = {
-      id: crypto.randomUUID(),
-      title: cleanTitle,
-      scoringType,
-      status: "DRAFT",
-      startsAt: `${startDate}T${startTime}:00+07:00`,
-      durationMinutes: durationMinutes,
-      freezeMinutes: Math.max(0, Math.min(durationMinutes, freezeMinutes)),
-      participants: 0,
-      problemIds: selectedProblemIds,
-      proctoring,
-      codePlayback,
-      description:
-        description.trim() || "Kỳ thi nháp vừa tạo trong phiên làm việc hiện tại.",
-    };
 
-    update(newContest, () => newContest);
-    router.push(`/contests/${newContest.id}`);
-    setFilter("all");
-    setModalOpen(false);
-    setTitle("");
-    toast({
-      title: "Đã khởi tạo kỳ thi nháp (DRAFT)",
-      description: `"${newContest.title}" gồm ${newContest.problemIds.length} bài tập theo chuẩn ${
-        newContest.scoringType === "ACM_ICPC" ? "ACM-ICPC" : "IOI Subtask"
-      }.`,
-      tone: "success",
-    });
+    setFormPending(true);
+    try {
+      const startsAt = new Date(`${startDate}T${startTime}:00`).toISOString();
+      const created = await contestsApi.create({
+        title: cleanTitle,
+        description: description.trim(),
+        startsAt,
+        durationMinutes,
+        freezeMinutes,
+        scoringType,
+        problemIds: selectedProblemIds,
+        proctoring,
+        codePlayback,
+      }, { tenantSlug: tenant.slug });
+      const refreshed = await contestsApi.list({ tenantSlug: tenant.slug });
+      setContests(refreshed);
+      setFilter("all");
+      setModalOpen(false);
+      setTitle("");
+      setSelectedProblemIds([]);
+      toast({
+        title: "Đã lưu kỳ thi vào database",
+        description: `"${created.title}" đang ở trạng thái DRAFT.`,
+        tone: "success",
+      });
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : "Không lưu được kỳ thi.");
+    } finally {
+      setFormPending(false);
+    }
   }
-
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Quản lý & Tổ chức Thi lập trình"
+        eyebrow={canViewDrafts ? "Quản lý & Tổ chức Thi lập trình" : "Kỳ thi dành cho thí sinh"}
         title="Kỳ thi & Đánh giá Năng lực"
-        description="Hỗ trợ đồng thời hai thể thức chuẩn quốc tế ACM-ICPC (tính phạt thời gian + đóng băng bảng xếp hạng) và IOI (chấm điểm từng phần theo Subtask), tích hợp giám sát chống gian lận."
+        description={canViewDrafts
+          ? "Tổ chức kỳ thi ACM-ICPC hoặc IOI, quản lý lịch thi và các thiết lập giám sát."
+          : "Xem các kỳ thi đã được công bố, đang diễn ra và kết quả những kỳ thi đã kết thúc."}
         actions={
           canCreate ? (
-            <Button variant="primary" onClick={() => {
-              if (!startDate) setStartDate(new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(Date.now() + 86_400_000));
-              setModalOpen(true);
-            }}>
+            <Button variant="primary" onClick={() => setModalOpen(true)}>
               <Plus className="size-4" />
               ＋ Tạo kỳ thi
             </Button>
           ) : undefined
         }
       />
+
+      {loadError && (
+        <Callout tone="danger" title="Không tải được dữ liệu kỳ thi">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{loadError}</span>
+            <Button size="sm" variant="secondary" onClick={() => window.location.reload()}>Tải lại</Button>
+          </div>
+        </Callout>
+      )}
 
       {/* Thống kê tổng quan */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -207,9 +216,9 @@ function ContestsContent() {
           tone="warning"
         />
         <StatCard
-          label="Sắp diễn ra & Bản nháp"
+          label={canViewDrafts ? "Sắp diễn ra & Bản nháp" : "Sắp diễn ra"}
           value={upcomingCount}
-          hint="Đề bài được khóa kín cho tới giờ G"
+          hint={canViewDrafts ? "Đề bài được khóa kín cho tới giờ G" : "Các kỳ thi đã được công bố"}
           icon={<CalendarClock />}
           tone="info"
         />
@@ -230,31 +239,38 @@ function ContestsContent() {
           items={[
             { value: "all", label: `Tất cả (${allContests.length})` },
             { value: "active", label: `Đang diễn ra (${activeCount})` },
-            { value: "upcoming", label: `Sắp tới / Nháp (${upcomingCount})` },
+            { value: "upcoming", label: `${canViewDrafts ? "Sắp tới / Nháp" : "Sắp tới"} (${upcomingCount})` },
             { value: "past", label: `Đã kết thúc (${pastCount})` },
           ]}
         />
-        <div className="text-xs text-muted">
-          Vòng đời chuẩn 7 bước:{" "}
-          <span className="font-mono text-fg">
-            DRAFT → SCHEDULED → RUNNING → FROZEN → ENDED → SYSTEM_REJUDGE → FINALIZED
-          </span>
-        </div>
+        {canViewDrafts && (
+          <div className="text-xs text-muted">
+            Trạng thái kỳ thi:{" "}
+            <span className="font-mono text-fg">
+              DRAFT → SCHEDULED → RUNNING → FROZEN → ENDED / CANCELLED
+            </span>
+          </div>
+        )}
       </div>
 
       {/* Lưới thẻ kỳ thi */}
-      {filtered.length === 0 ? (
+      {loading ? (
+        <Card className="p-10 text-center text-sm text-muted">Đang tải kỳ thi từ database…</Card>
+      ) : filtered.length === 0 ? (
         <Card className="p-10 text-center">
-          <div className="text-sm font-medium">Không có kỳ thi nào khớp bộ lọc hiện tại</div>
+          <div className="text-sm font-medium">Chưa có kỳ thi nào trong database khớp bộ lọc</div>
           <p className="mt-1 text-xs text-muted">
-            Hãy chuyển sang tab &ldquo;Tất cả&rdquo; hoặc tạo một kỳ thi nháp mới.
+            {filter === "all"
+              ? canCreate
+                ? "Tạo kỳ thi nháp đầu tiên cho tổ chức của bạn."
+                : "Các kỳ thi đã công bố sẽ xuất hiện tại đây."
+              : "Hãy chuyển sang tab “Tất cả” để xem các kỳ thi khác."}
           </p>
         </Card>
       ) : (
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           {filtered.map((c) => {
             const detailHref = `/contests/${c.id}`;
-            const scoreboardHref = `${detailHref}/scoreboard`;
 
             return (
               <Card
@@ -344,15 +360,6 @@ function ContestsContent() {
                     </span>
                   </div>
 
-                  {/* Thanh trạng thái vòng đời 7 bước */}
-                  <div className="rounded-lg border border-line bg-surface/60 px-3 py-2">
-                    <div className="mb-1 flex items-center justify-between text-[11px] text-muted">
-                      <span>Tiến trình vòng đời (State Machine)</span>
-
-                    </div>
-                    <ContestLifecycleStepper status={c.status} compact />
-                  </div>
-
                   {/* Cụm nút hành động */}
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
                     <div className="flex flex-wrap items-center gap-2">
@@ -362,14 +369,7 @@ function ContestsContent() {
                           Chi tiết kỳ thi
                         </Button>
                       </Link>
-                      {c.status !== "DRAFT" && c.status !== "SCHEDULED" && role !== "PS" && <Link href={scoreboardHref}>
-                        <Button size="sm" variant="outline">
-                          <Medal className="size-3.5" />
-                          Bảng xếp hạng
-                        </Button>
-                      </Link>}
                     </div>
-
                   </div>
                 </CardBody>
               </Card>
@@ -453,11 +453,7 @@ function ContestsContent() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setScoringType("IOI");
-                      setSelectedProblemIds((current) => current.filter((id) =>
-                        PROBLEMS.some((problem) => problem.id === id && problem.subtasks?.length)));
-                    }}
+                    onClick={() => setScoringType("IOI")}
                     className={cn(
                       "rounded-xl border p-3 text-left transition-colors",
                       scoringType === "IOI"
@@ -480,7 +476,7 @@ function ContestsContent() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                 <div className="sm:col-span-2">
                   <label className="label" htmlFor="contest-date">
-                    Ngày & giờ mở đề (UTC+7)
+                    Ngày & giờ mở đề
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -540,7 +536,7 @@ function ContestsContent() {
                   <span className="text-[11px] text-subtle">Tự động gán nhãn A, B, C...</span>
                 </div>
                 <div className="max-h-48 space-y-1.5 overflow-y-auto rounded-xl border border-line bg-surface p-2.5">
-                  {PROBLEMS.filter((p) => p.status === "APPROVED" && (scoringType !== "IOI" || p.subtasks?.length)).map((p) => {
+                  {availableProblems.map((p) => {
                     const checked = selectedProblemIds.includes(p.id);
                     const letterIndex = selectedProblemIds.indexOf(p.id);
                     return (
@@ -565,7 +561,7 @@ function ContestsContent() {
                               {String.fromCharCode(65 + letterIndex)}
                             </span>
                           )}
-                          <span className="font-mono text-muted">{p.id}</span>
+                          <span className="font-mono text-muted">{p.slug}</span>
                           <span className="truncate font-medium text-fg">{p.title}</span>
                         </div>
                         <div className="flex shrink-0 items-center gap-1.5">
@@ -575,16 +571,11 @@ function ContestsContent() {
                       </label>
                     );
                   })}
+                  {availableProblems.length === 0 && (
+                    <p className="px-3 py-4 text-xs text-muted">Chưa có đề APPROVED/PUBLISHED thuộc phạm vi tổ chức để thêm vào kỳ thi.</p>
+                  )}
                 </div>
               </div>
-
-              {selectedProblemIds.length > 1 && <div aria-label="Thứ tự bài thi" className="flex flex-wrap gap-2">
-                {selectedProblemIds.map((id, index) => <div key={id} className="flex items-center gap-1 rounded border border-line px-2">
-                  <span>{String.fromCharCode(65 + index)} · {id}</span>
-                  <Button size="sm" variant="ghost" disabled={index === 0} aria-label={`Đưa ${id} lên`} onClick={() => reorderProblem(id, -1)}>↑</Button>
-                  <Button size="sm" variant="ghost" disabled={index === selectedProblemIds.length - 1} aria-label={`Đưa ${id} xuống`} onClick={() => reorderProblem(id, 1)}>↓</Button>
-                </div>)}
-              </div>}
 
               {/* Tùy chọn Giám sát & Code Playback */}
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -598,7 +589,7 @@ function ContestsContent() {
                   <div>
                     <div className="text-xs font-semibold">Giám sát chống gian lận (Proctoring)</div>
                     <p className="mt-0.5 text-[11px] text-muted">
-                      Ghi nhận rời tab, mất tiêu điểm, thoát toàn màn hình và dán nhiều dòng.
+                      Ghi nhận sự kiện rời tab, mất tiêu điểm cửa sổ, dán clipboard lớn & đa IP.
                     </p>
                   </div>
                 </label>
@@ -623,13 +614,15 @@ function ContestsContent() {
                 <b>SCHEDULED</b> để mở đăng ký cho thí sinh.
               </Callout>
 
+              {formError && <p role="alert" className="rounded-lg border border-danger/30 bg-danger/8 px-3 py-2 text-sm text-danger">{formError}</p>}
+
               <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
                 <Button variant="ghost" onClick={() => setModalOpen(false)}>
                   Hủy bỏ
                 </Button>
-                <Button type="submit" variant="primary">
+                <Button type="submit" variant="primary" disabled={formPending || availableProblems.length === 0}>
                   <Plus className="size-4" />
-                  Lưu kỳ thi nháp
+                  {formPending ? "Đang lưu…" : "Lưu kỳ thi nháp"}
                 </Button>
               </div>
             </form>

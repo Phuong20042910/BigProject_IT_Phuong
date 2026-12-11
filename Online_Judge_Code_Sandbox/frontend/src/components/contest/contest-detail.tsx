@@ -53,7 +53,7 @@ export function ContestDetail({ contest }: { contest: Contest }) {
   const [rejudgeProgress, setRejudgeProgress] = useState(0);
   const rejudgeTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const canManage = role === "PS" || role === "TA" || role === "PR" || role === "ALL";
+  const canManage = role === "PS" || role === "TA" || role === "PR" || role === "SA";
   const regKey = `cj.contest.reg:${tenant.slug}:${contest.id}`;
 
   const registered = useSyncExternalStore(

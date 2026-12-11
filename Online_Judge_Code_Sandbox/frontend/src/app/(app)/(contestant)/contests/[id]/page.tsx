@@ -1,19 +1,11 @@
-import { APP_ENV } from "@/lib/config/env";
-import { LiveScreen } from "@/components/live/live-workspace";
 import { Suspense } from "react";
-import { MockContestPage } from "@/components/contest/mock-contest";
-import { RoleGuard } from "@/components/layout/role-guard";
+import { LiveContestDetail } from "@/components/live/live-contests";
 
-async function ContestLoader({ params }: { params: Promise<{ id: string }> }) {
+async function ContestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return (
-    <RoleGuard roles={["CT", "PS", "PR", "TA"]}>
-      <MockContestPage id={id} />
-    </RoleGuard>
-  );
+  return <LiveContestDetail id={id} />;
 }
 
-export default function ContestRoute({ params }: { params: Promise<{ id: string }> }) {
-  
-  return <Suspense fallback={<p>Đang tải kỳ thi…</p>}><ContestLoader params={params} /></Suspense>;
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <Suspense fallback={<p>Đang tải kỳ thi…</p>}><ContestPage params={params} /></Suspense>;
 }

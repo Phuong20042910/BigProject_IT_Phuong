@@ -17,6 +17,7 @@ import type { AuthenticatedRequest, AuthUser } from '../auth/auth.types';
 import { PrismaService } from '../prisma.service';
 import { RunCodeDto } from './judge.dto';
 import { isLanguageAllowed, outputsMatch } from './judge.types';
+import { getLanguageAdjustedLimits } from './language-limits';
 import { SandboxService } from './sandbox.service';
 
 const DRY_RUN_WINDOW_MS = 60_000;
@@ -49,7 +50,7 @@ export class JudgeController {
       where: { id: dto.problemId },
       include: {
         testCases: {
-          where: { visibility: TestVisibility.SAMPLE },
+          where: dto.runAllTests ? undefined : { visibility: TestVisibility.SAMPLE },
           orderBy: [{ orderIndex: 'asc' }, { createdAt: 'asc' }],
         },
       },
@@ -81,39 +82,73 @@ export class JudgeController {
       );
     }
 
-    let stdin = dto.customInput;
-    let expectedOutput: string | undefined;
+    const limits = await getLanguageAdjustedLimits(
+      this.db,
+      dto.language,
+      problem.timeLimitMs,
+      problem.memoryLimitMb,
+    );
 
-    if (stdin === undefined) {
-      const idx = dto.sampleIndex ?? 0;
-      const sample = problem.testCases[idx];
-      stdin = sample?.input ?? '';
-      expectedOutput = sample?.output;
+    const testCases = dto.runAllTests && dto.customInput === undefined
+      ? problem.testCases
+      : [undefined];
+    const results = [];
+
+    for (const [index, testCase] of testCases.entries()) {
+      const stdin = dto.customInput ?? (testCase?.input ?? problem.testCases[dto.sampleIndex ?? 0]?.input ?? '');
+      const expectedOutput = dto.customInput === undefined
+        ? (testCase?.output ?? problem.testCases[dto.sampleIndex ?? 0]?.output)
+        : undefined;
+      try {
+        const result = await this.sandbox.execute({
+          language: dto.language,
+          sourceCode: dto.sourceCode,
+          stdin,
+          ...limits,
+        });
+        const matched = expectedOutput !== undefined && result.status === 'OK'
+          ? outputsMatch(result.stdout, expectedOutput)
+          : undefined;
+        results.push({
+          index: index + 1,
+          input: stdin,
+          stdout: result.stdout,
+          stderr: result.stderr || undefined,
+          timeMs: result.timeMs,
+          memoryKb: result.memoryKb,
+          status: result.status,
+          exitCode: result.exitCode,
+          expectedOutput,
+          matched,
+          sandboxMode: result.sandboxMode,
+        });
+      } catch (error) {
+        results.push({
+          index: index + 1,
+          input: stdin,
+          stdout: '',
+          stderr: error instanceof Error ? error.message : 'Không thể khởi chạy sandbox.',
+          timeMs: 0,
+          memoryKb: 0,
+          status: 'SYSTEM_ERROR' as const,
+          exitCode: null,
+          expectedOutput,
+        });
+      }
     }
 
-    const result = await this.sandbox.execute({
-      language: dto.language,
-      sourceCode: dto.sourceCode,
-      stdin,
-      timeLimitMs: problem.timeLimitMs,
-      memoryLimitMb: problem.memoryLimitMb,
-    });
-
-    const matched =
-      expectedOutput !== undefined && result.status === 'OK'
-        ? outputsMatch(result.stdout, expectedOutput)
-        : undefined;
-
+    const totalTimeMs = results.reduce((sum, result) => sum + result.timeMs, 0);
     return {
-      stdout: result.stdout,
-      stderr: result.stderr || undefined,
-      timeMs: result.timeMs,
-      memoryKb: result.memoryKb,
-      status: result.status,
-      exitCode: result.exitCode,
-      expectedOutput,
-      matched,
-      sandboxMode: result.sandboxMode,
+      cases: results,
+      stdout: results[0]?.stdout ?? '',
+      stderr: results[0]?.stderr,
+      timeMs: totalTimeMs,
+      memoryKb: Math.max(0, ...results.map((result) => result.memoryKb)),
+      status: results[0]?.status ?? 'SYSTEM_ERROR',
+      exitCode: results[0]?.exitCode ?? null,
+      expectedOutput: results[0]?.expectedOutput,
+      matched: results[0]?.matched,
+      sandboxMode: results.find((result) => result.sandboxMode)?.sandboxMode ?? this.sandbox.getSandboxMode(),
     };
   }
 

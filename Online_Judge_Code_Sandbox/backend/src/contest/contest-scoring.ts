@@ -1,9 +1,9 @@
-import { ContestPhase, ScoringType } from '@prisma/client';
+import { ContestStatus as ContestPhase, ScoringType } from '@prisma/client';
 
 type Timeline = { status: ContestPhase; startsAt: Date; endsAt: Date; freezeMinutes: number };
 export const freezeAt = (contest: Timeline) => new Date(+contest.endsAt - contest.freezeMinutes * 60_000);
 export function phaseAt(contest: Timeline, now: Date): ContestPhase {
-  if (contest.status === 'DRAFT' || contest.status === 'FINALIZED') return contest.status;
+  if (contest.status === 'DRAFT' || contest.status === 'FINALIZED' || contest.status === 'CANCELLED') return contest.status;
   if (now >= contest.endsAt) return 'ENDED';
   if (now < contest.startsAt) return 'SCHEDULED';
   return contest.freezeMinutes > 0 && now >= freezeAt(contest) ? 'FROZEN' : 'RUNNING';

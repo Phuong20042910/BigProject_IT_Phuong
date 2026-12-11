@@ -1,160 +1,162 @@
 "use client";
 
-import { useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  CheckCheck,
-  ClipboardCheck,
-  Code2,
-  Cpu,
-  Database,
-  FileClock,
-  HardDrive,
-  MessageSquareWarning,
-  RotateCcw,
-  ShieldCheck,
-  Tags,
-  UserCheck,
-  X,
-} from "lucide-react";
-import {
-  Badge,
-  DifficultyBadge,
-  ProblemStatusBadge,
-} from "@/components/ui/badge";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowLeft, Check, ClipboardCheck, Eye, Globe2, LoaderCircle, RotateCw, X } from "lucide-react";
+import { Badge, DifficultyBadge, ProblemStatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader, StatCard } from "@/components/ui/card";
-import { Callout, PageHeader, Progress, Table } from "@/components/ui/misc";
+import { Card, CardBody, CardHeader } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/misc";
 import { useToast } from "@/components/ui/toast";
-import {
-  INITIAL_REVIEW_QUEUE,
-  OFFICIAL_TOPIC_TAGS,
-  REVIEW_CHECKLIST_LABELS,
-  type ReviewProblemItem,
-  VISIBILITY_META,
-} from "@/lib/mock/authoring";
-import type { ProblemStatus } from "@/lib/types";
+import { problemsApi, type AdminProblemDetailResponse } from "@/lib/api/services/problems.api";
+import { VisibilityRequests } from "@/components/review/visibility-requests";
+import type { AdminProblemListItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+const REVIEW_CHECKLIST = [
+  "Đề bài, Input / Output và ràng buộc được diễn đạt rõ ràng, nhất quán.",
+  "Đã xem test mẫu và các test ẩn, bao gồm những trường hợp biên quan trọng.",
+  "Giới hạn thời gian, bộ nhớ và chế độ chấm phù hợp với yêu cầu bài toán.",
+  "Lời giải chuẩn đã được xác minh tự động trên bộ test hiện có.",
+];
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Không thể tải dữ liệu từ máy chủ.";
+}
+
+function formatDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? "Không có thời gian"
+    : new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function DetailSection({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-2 rounded-xl border border-line bg-surface p-4">
+      <h3 className="text-sm font-semibold text-fg">{title}</h3>
+      {children}
+    </section>
+  );
+}
 
 export function ReviewWorkspace() {
   const { toast } = useToast();
+  const [items, setItems] = useState<AdminProblemListItem[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<AdminProblemDetailResponse | null>(null);
+  const [viewingDetail, setViewingDetail] = useState(false);
+  const [viewingVisibilityRequests, setViewingVisibilityRequests] = useState(false);
+  const [checksByProblem, setChecksByProblem] = useState<Record<string, boolean[]>>({});
+  const [comment, setComment] = useState("");
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [savingDecision, setSavingDecision] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [items, setItems] = useState<ReviewProblemItem[]>(INITIAL_REVIEW_QUEUE);
-  const [selectedId, setSelectedId] = useState<string>(INITIAL_REVIEW_QUEUE[0].id);
-
-  // Lưu trạng thái 4 checkbox kiểm định theo từng mã đề
-  const [checksByProblem, setChecksByProblem] = useState<Record<string, boolean[]>>(() => {
-    const init: Record<string, boolean[]> = {};
-    for (const item of INITIAL_REVIEW_QUEUE) {
-      init[item.id] = item.tlWarning
-        ? [true, true, false, true]
-        : [true, true, true, true];
+  const refreshQueue = useCallback(async (preferredId?: string | null) => {
+    setLoadingList(true);
+    setLoadError(null);
+    try {
+      const pending = await problemsApi.listAdmin("IN_REVIEW");
+      setItems(pending);
+      setSelectedId((current) => {
+        const requested = preferredId ?? current;
+        return pending.some((item) => item.id === requested)
+          ? requested
+          : pending[0]?.id ?? null;
+      });
+    } catch (error) {
+      setLoadError(errorMessage(error));
+    } finally {
+      setLoadingList(false);
     }
-    return init;
-  });
+  }, []);
 
-  // Lưu nhận xét phản biện theo từng mã đề
-  const [feedbackByProblem, setFeedbackByProblem] = useState<Record<string, string>>({
-    P007: "Lời giải chuẩn chạy hết 0.92s / 1.0s trên test #14 (biên an toàn chỉ ×1.09). Đề nghị nâng Time Limit lên 2.0s hoặc tối ưu hằng số đọc/ghi trước khi xuất bản.",
-    P002: "Bộ test 3 Subtask phân tầng rõ ràng, Special Judge bằng testlib.h kiểm tra đầy đủ đồ thị không liên thông và đường đi đồng trọng số.",
-    P009: "",
-  });
+  useEffect(() => {
+    void refreshQueue();
+  }, [refreshQueue]);
 
-  const selected = items.find((i) => i.id === selectedId) ?? items[0];
-  const currentChecks = checksByProblem[selected.id] ?? [false, false, false, false];
-  const currentFeedback = feedbackByProblem[selected.id] ?? "";
-  const checkedCount = currentChecks.filter(Boolean).length;
-  const allChecked = checkedCount === REVIEW_CHECKLIST_LABELS.length;
+  useEffect(() => {
+    if (!selectedId || !viewingDetail) {
+      setDetail(null);
+      setComment("");
+      return;
+    }
 
-  const pendingCount = items.filter((i) => i.status === "IN_REVIEW").length;
-  const approvedCount = items.filter((i) => i.status === "APPROVED").length;
-  const rejectedCount = items.filter((i) => i.status === "REJECTED").length;
-  const warningCount = items.filter((i) => Boolean(i.tlWarning) && i.status === "IN_REVIEW").length;
+    let active = true;
+    setLoadingDetail(true);
+    setDetail(null);
+    setComment("");
+    problemsApi.getAdmin(selectedId)
+      .then((result) => {
+        if (active) setDetail(result);
+      })
+      .catch((error: unknown) => {
+        if (active) setLoadError(errorMessage(error));
+      })
+      .finally(() => {
+        if (active) setLoadingDetail(false);
+      });
+    return () => { active = false; };
+  }, [selectedId, viewingDetail]);
 
-  const safetyFactor = (selected.timeLimitMs / Math.max(1, selected.maxModelTimeMs)).toFixed(2);
-  const timeRatioPct = Math.min(
-    100,
-    Math.round((selected.maxModelTimeMs / selected.timeLimitMs) * 100),
+  const checks = selectedId ? checksByProblem[selectedId] ?? REVIEW_CHECKLIST.map(() => false) : [];
+  const allChecked = checks.length === REVIEW_CHECKLIST.length && checks.every(Boolean);
+  const sampleCount = detail?.testCases.filter((test) => test.visibility === "SAMPLE").length ?? 0;
+  const hiddenCount = detail?.testCases.filter((test) => test.visibility === "HIDDEN").length ?? 0;
+  const subtaskScore = detail?.subtasks.reduce((sum, subtask) => sum + subtask.maxScore, 0) ?? 0;
+  const activeSummary = useMemo(
+    () => items.find((item) => item.id === selectedId) ?? null,
+    [items, selectedId],
   );
-  const memRatioPct = Math.min(
-    100,
-    Math.round((selected.maxModelMemoryMb / selected.memoryLimitMb) * 100),
-  );
 
-  function toggleCheck(idx: number) {
-    setChecksByProblem((prev) => {
-      const arr = prev[selected.id] ?? [false, false, false, false];
-      return {
-        ...prev,
-        [selected.id]: arr.map((v, i) => (i === idx ? !v : v)),
-      };
+  function toggleCheck(index: number) {
+    if (!selectedId) return;
+    setChecksByProblem((previous) => {
+      const current = previous[selectedId] ?? REVIEW_CHECKLIST.map(() => false);
+      return { ...previous, [selectedId]: current.map((value, i) => i === index ? !value : value) };
     });
   }
 
-  function checkAllCurrent() {
-    setChecksByProblem((prev) => ({
-      ...prev,
-      [selected.id]: REVIEW_CHECKLIST_LABELS.map(() => true),
-    }));
-  }
-
-  function toggleOfficialTag(tag: string) {
-    setItems((prev) =>
-      prev.map((it) => {
-        if (it.id !== selected.id) return it;
-        const exists = it.officialTags.includes(tag);
-        return {
-          ...it,
-          officialTags: exists
-            ? it.officialTags.filter((t) => t !== tag)
-            : [...it.officialTags, tag],
-        };
-      }),
-    );
-  }
-
-  function transitionStatus(nextStatus: ProblemStatus) {
-    if (nextStatus === "APPROVED" && !allChecked) {
-      toast({
-        title: "Chưa hoàn thành đủ 4 tiêu chí kiểm định",
-        description: "Hội đồng cần tích xác nhận cả 4 mục kiểm tra kỹ thuật trước khi phê duyệt xuất bản.",
-        tone: "warning",
-      });
+  async function submitDecision(decision: "APPROVE" | "REJECT") {
+    if (!selectedId || !detail || savingDecision) return;
+    if (decision === "APPROVE" && !allChecked) {
+      toast({ title: "Cần hoàn thành checklist kiểm định", description: "Xác nhận đủ các mục sau khi đã xem nội dung đề.", tone: "warning" });
+      return;
+    }
+    if (decision === "APPROVE" && !detail.isVerified) {
+      toast({ title: "Lời giải chuẩn chưa được xác minh", description: "Tác giả cần chạy xác minh lời giải thành công trước khi Hội đồng duyệt.", tone: "warning" });
+      return;
+    }
+    if (decision === "REJECT" && !comment.trim()) {
+      toast({ title: "Cần nêu lý do trả lại", description: "Nhập nhận xét để tác giả biết nội dung cần chỉnh sửa.", tone: "warning" });
       return;
     }
 
-    if (nextStatus === "REJECTED" && !currentFeedback.trim()) {
+    setSavingDecision(true);
+    try {
+      await problemsApi.review(selectedId, { decision, comment: comment.trim() || undefined });
       toast({
-        title: "Vui lòng ghi rõ lý do từ chối",
-        description: "Giảng viên ra đề cần nhận xét cụ thể (VD: chỉnh Time Limit, bổ sung test biên) để khắc phục.",
-        tone: "warning",
+        title: decision === "APPROVE" ? "Đã phê duyệt đề" : "Đã trả đề để chỉnh sửa",
+        description: `Trạng thái của “${detail.title}” đã được cập nhật trong database.`,
+        tone: decision === "APPROVE" ? "success" : "info",
       });
-      return;
+      setChecksByProblem((previous) => {
+        const next = { ...previous };
+        delete next[selectedId];
+        return next;
+      });
+      setViewingDetail(false);
+      await refreshQueue();
+    } catch (error) {
+      toast({ title: "Không thể lưu quyết định", description: errorMessage(error), tone: "danger" });
+    } finally {
+      setSavingDecision(false);
     }
+  }
 
-    setItems((prev) =>
-      prev.map((it) => (it.id === selected.id ? { ...it, status: nextStatus } : it)),
-    );
-
-    if (nextStatus === "APPROVED") {
-      toast({
-        title: `✓ Đã phê duyệt đề bài ${selected.id} (APPROVED)`,
-        description: `"${selected.title}" đã được gắn ${selected.officialTags.length} nhãn chính thức và sẵn sàng đưa vào kỳ thi.`,
-        tone: "success",
-      });
-    } else if (nextStatus === "REJECTED") {
-      toast({
-        title: `✕ Đã từ chối & trả lại đề bài ${selected.id} (REJECTED)`,
-        description: `Phản hồi của Hội đồng đã gửi về cho ${selected.author} để hiệu chỉnh.`,
-        tone: "danger",
-      });
-    } else {
-      toast({
-        title: `Đã đưa ${selected.id} trở lại hàng đợi IN_REVIEW`,
-        tone: "info",
-      });
-    }
+  if (viewingVisibilityRequests) {
+    return <VisibilityRequests onBack={() => setViewingVisibilityRequests(false)} />;
   }
 
   return (
@@ -162,397 +164,142 @@ export function ReviewWorkspace() {
       <PageHeader
         eyebrow="Hội đồng Chuyên môn & Giám thị (Problem Reviewer)"
         title="Kiểm định & Phê duyệt Đề thi"
-        description="Rà soát độc lập biên an toàn Time Limit, độ phủ bộ test ẩn, trình chấm Special Judge và chuẩn hóa cây phân loại chủ đề thuật toán trước khi đưa đề vào ngân hàng chính thức."
+        description="Hàng đợi chỉ gồm đề đang chờ Hội đồng duyệt. Mở từng đề để xem nội dung và đưa ra quyết định."
+        actions={<Button variant="outline" onClick={() => setViewingVisibilityRequests(true)}><Globe2 /> Yêu cầu công khai</Button>}
       />
 
-      {/* Thẻ thống kê nhanh hàng đợi */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Đang chờ duyệt (IN_REVIEW)"
-          value={pendingCount}
-          hint="Cần phản biện kỹ thuật trước giờ mở kỳ thi"
-          icon={<FileClock />}
-          tone="warning"
-        />
-        <StatCard
-          label="Cảnh báo sát Time Limit"
-          value={warningCount}
-          hint="Biên an toàn < ×1.5 dễ gây TLE oan"
-          icon={<AlertTriangle />}
-          tone="danger"
-        />
-        <StatCard
-          label="Đã phê duyệt (APPROVED)"
-          value={approvedCount}
-          hint="Đã khóa hash bộ test chuẩn trên S3"
-          icon={<ShieldCheck />}
-          tone="success"
-        />
-        <StatCard
-          label="Từ chối & Yêu cầu sửa"
-          value={rejectedCount}
-          hint="Đã gửi kèm biên bản góp ý cho tác giả"
-          icon={<MessageSquareWarning />}
-          tone="info"
-        />
-      </div>
+      {loadError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-danger/30 bg-danger/8 px-4 py-3 text-sm text-danger">
+          <span>{loadError}</span>
+          <Button size="sm" onClick={() => void refreshQueue(selectedId)}><RotateCw /> Tải lại</Button>
+        </div>
+      )}
 
-      {/* Bố cục Master - Detail */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* CỘT TRÁI: MASTER QUEUE */}
-        <div className="space-y-3 lg:col-span-4">
+      <div className={cn("grid grid-cols-1 gap-5", viewingDetail ? "" : "lg:grid-cols-12")}>
+        {!viewingDetail && <div className="space-y-4 lg:col-span-12">
           <div className="flex items-center justify-between px-1">
-            <span className="text-xs font-semibold tracking-wide text-muted uppercase">
-              Hàng đợi đề gửi duyệt ({items.length})
-            </span>
-            <span className="text-[11px] text-subtle">Nhấp để kiểm tra chi tiết</span>
+            <span className="text-xs font-semibold tracking-wide text-muted uppercase">Hàng đợi chờ duyệt ({items.length})</span>
+            <Button size="sm" variant="ghost" onClick={() => void refreshQueue(selectedId)} disabled={loadingList} aria-label="Tải lại hàng đợi">
+              <RotateCw className={cn(loadingList && "animate-spin")} />
+            </Button>
           </div>
 
-          <div className="space-y-2.5">
-            {items.map((item) => {
-              const active = item.id === selected.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setSelectedId(item.id)}
-                  className={cn(
-                    "w-full rounded-xl border p-4 text-left transition-all",
-                    active
-                      ? "border-primary bg-primary/10 ring-1 ring-primary/30"
-                      : "border-line bg-card hover:border-line-strong",
-                  )}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-bold text-primary">
-                      {item.id}
-                    </span>
-                    <ProblemStatusBadge status={item.status} />
-                  </div>
-
-                  <div className="mt-1.5 text-sm font-semibold text-fg">{item.title}</div>
-
-                  <div className="mt-1 text-xs text-muted">
-                    {item.author} · <span className="text-subtle">{item.submittedAt}</span>
-                  </div>
-
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                    <DifficultyBadge difficulty={item.difficulty} />
-                    <Badge tone={item.scoringType === "ACM_ICPC" ? "primary" : "info"}>
-                      {item.scoringType === "ACM_ICPC" ? "ACM" : "IOI · Subtask"}
-                    </Badge>
-                    <Badge tone="neutral">{item.hiddenTestCount} test ẩn</Badge>
-                  </div>
-
-                  {item.tlWarning ? (
-                    <div className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-warning/35 bg-warning/12 px-2.5 py-1.5 font-mono text-[11px] font-medium text-warning">
-                      <AlertTriangle className="size-3.5 shrink-0" />
-                      {item.tlWarning}
+          {loadingList && items.length === 0 ? (
+            <Card><CardBody className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="size-4 animate-spin" /> Đang tải đề từ database…</CardBody></Card>
+          ) : items.length === 0 ? (
+            <Card><CardBody className="space-y-2 text-sm text-muted">
+              <div className="font-semibold text-fg">Không có đề đang chờ duyệt</div>
+              <p>Các đề được gửi từ trang ra đề sẽ xuất hiện ở đây khi trạng thái chuyển thành IN_REVIEW.</p>
+            </CardBody></Card>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {items.map((item) => (
+                <Card key={item.id} className="flex flex-col transition-colors hover:border-line-strong">
+                  <CardBody className="flex h-full flex-col gap-3 p-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-primary">{item.id.slice(0, 8)}</span>
+                      <ProblemStatusBadge status={item.status} />
                     </div>
-                  ) : (
-                    <div className="mt-2 font-mono text-[11px] text-success">
-                      ✓ Benchmark {(item.maxModelTimeMs / 1000).toFixed(2)}s /{" "}
-                      {(item.timeLimitMs / 1000).toFixed(1)}s
+                    <div className="text-sm font-semibold text-fg">{item.title}</div>
+                    <div className="text-xs text-muted">{item.author?.fullName ?? "Tác giả không xác định"}</div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <DifficultyBadge difficulty={item.difficulty} />
+                      <Badge tone={item.scoringType === "ACM_ICPC" ? "primary" : "info"}>{item.scoringType === "ACM_ICPC" ? "ACM" : "IOI · Subtask"}</Badge>
+                      <Badge tone="neutral">{item.testCases.filter((test) => test.visibility === "HIDDEN").length} test ẩn</Badge>
                     </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* CỘT PHẢI: DETAIL PANEL */}
-        <div className="space-y-5 lg:col-span-8">
-          <Card className="border-line-strong">
-            <CardHeader
-              icon={<ClipboardCheck />}
-              title={
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-primary">{selected.id}</span>
-                  <span>— {selected.title}</span>
-                  <ProblemStatusBadge status={selected.status} />
-                </div>
-              }
-              description={`Gửi bởi ${selected.author} (${selected.department}) lúc ${selected.submittedAt} · Hiển thị: ${VISIBILITY_META[selected.visibility].badge}`}
-              action={
-                selected.status !== "IN_REVIEW" ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => transitionStatus("IN_REVIEW")}
-                  >
-                    <RotateCcw className="size-3.5" />
-                    Mở xét duyệt lại
-                  </Button>
-                ) : undefined
-              }
-            />
-
-            <CardBody className="space-y-5 p-5">
-              {/* Cảnh báo nổi bật nếu lời giải chuẩn quá sát Time Limit */}
-              {selected.tlWarning && (
-                <Callout
-                  tone="warning"
-                  icon={<AlertTriangle />}
-                  title={`Cảnh báo Hiệu năng Benchmark: ${selected.tlWarning}`}
-                >
-                  Lời giải chuẩn C++20 của tác giả tiêu tốn tới{" "}
-                  <b>{(selected.maxModelTimeMs / 1000).toFixed(2)}s</b> trên giới hạn{" "}
-                  <b>{(selected.timeLimitMs / 1000).toFixed(1)}s</b> (biên an toàn chỉ đạt{" "}
-                  <b>×{safetyFactor}</b>, thấp hơn ngưỡng khuyến nghị <b>≥ ×2.0</b>). Thí sinh cài đúng
-                  thuật toán chuẩn nhưng dùng cấu trúc I/O thông thường rất dễ bị chấm TLE sai lệch!
-                </Callout>
-              )}
-
-              {/* Chỉ số Benchmark, Số lượng Test & Checker */}
-              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
-                <div
-                  className={cn(
-                    "rounded-xl border p-3.5",
-                    selected.tlWarning
-                      ? "border-warning/45 bg-warning/8"
-                      : "border-line bg-surface",
-                  )}
-                >
-                  <div className="flex items-center justify-between text-xs text-muted">
-                    <span className="inline-flex items-center gap-1">
-                      <Cpu className="size-3.5 text-primary" />
-                      Benchmark Thời gian
-                    </span>
-                    <Badge tone={selected.tlWarning ? "warning" : "success"} className="font-mono">
-                      ×{safetyFactor}
-                    </Badge>
-                  </div>
-                  <div className="mt-1.5 font-mono text-base font-bold text-fg">
-                    {(selected.maxModelTimeMs / 1000).toFixed(2)}s{" "}
-                    <span className="text-xs font-normal text-muted">
-                      / {(selected.timeLimitMs / 1000).toFixed(1)}s
-                    </span>
-                  </div>
-                  <Progress
-                    value={timeRatioPct}
-                    max={100}
-                    tone={selected.tlWarning ? "warning" : "success"}
-                    className="mt-2"
-                  />
-                </div>
-
-                <div className="rounded-xl border border-line bg-surface p-3.5">
-                  <div className="flex items-center justify-between text-xs text-muted">
-                    <span className="inline-flex items-center gap-1">
-                      <HardDrive className="size-3.5 text-info" />
-                      Đỉnh Bộ nhớ RAM
-                    </span>
-                    <span className="font-mono text-[11px]">{memRatioPct}%</span>
-                  </div>
-                  <div className="mt-1.5 font-mono text-base font-bold text-fg">
-                    {selected.maxModelMemoryMb} MB{" "}
-                    <span className="text-xs font-normal text-muted">
-                      / {selected.memoryLimitMb} MB
-                    </span>
-                  </div>
-                  <Progress value={memRatioPct} max={100} tone="info" className="mt-2" />
-                </div>
-
-                <div className="rounded-xl border border-line bg-surface p-3.5">
-                  <div className="flex items-center justify-between text-xs text-muted">
-                    <span className="inline-flex items-center gap-1">
-                      <Database className="size-3.5 text-success" />
-                      Quy mô Bộ Test S3
-                    </span>
-                    <Badge tone="neutral">{selected.scoringType}</Badge>
-                  </div>
-                  <div className="mt-1.5 font-mono text-base font-bold text-fg">
-                    {selected.hiddenTestCount} ẩn{" "}
-                    <span className="text-xs font-normal text-muted">
-                      + {selected.sampleTestCount} mẫu
-                    </span>
-                  </div>
-                  <div className="mt-1.5 truncate text-[11px] text-muted">
-                    {selected.subtasks
-                      ? `${selected.subtasks.length} Subtask (Tổng 100 điểm)`
-                      : "Chấm All-or-Nothing chuẩn ICPC"}
-                  </div>
-                </div>
-              </div>
-
-              {/* Tóm tắt đề bài, Ràng buộc, Checker & Ghi chú của Giảng viên */}
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <div className="space-y-2 rounded-xl border border-line bg-surface p-4">
-                  <div className="text-xs font-semibold text-fg">Tóm tắt nội dung & Ràng buộc</div>
-                  <p className="text-xs leading-relaxed text-muted">{selected.statementSummary}</p>
-                  <div className="rounded-lg border border-line bg-bg px-2.5 py-1.5 font-mono text-[11px] text-info">
-                    {selected.constraints}
-                  </div>
-                </div>
-
-                <div className="space-y-2 rounded-xl border border-line bg-surface p-4">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
-                    <Code2 className="size-3.5 text-primary" />
-                    Trình chấm: {selected.checkerLabel}
-                  </div>
-                  <p className="text-xs leading-relaxed text-muted">{selected.checkerDetail}</p>
-                  <div className="rounded-lg border border-line bg-card px-2.5 py-1.5 text-[11px] text-muted">
-                    <b className="text-fg">Ghi chú tác giả:</b> {selected.setterNote}
-                  </div>
-                </div>
-              </div>
-
-              {/* Nếu là bài IOI thì hiển thị bảng Subtask để đối chiếu */}
-              {selected.subtasks && (
-                <div className="rounded-xl border border-line bg-surface">
-                  <div className="border-b border-line px-4 py-2 text-xs font-semibold">
-                    Bảng phân bổ điểm Subtask ({selected.subtasks.reduce((s, x) => s + x.points, 0)} / 100 điểm)
-                  </div>
-                  <Table>
-                    <thead>
-                      <tr>
-                        <th>Subtask</th>
-                        <th>Ràng buộc</th>
-                        <th>Dải Test</th>
-                        <th className="text-right">Điểm số</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selected.subtasks.map((st) => (
-                        <tr key={st.id}>
-                          <td className="font-mono text-xs font-semibold text-info">#{st.id}</td>
-                          <td className="font-mono text-xs">{st.constraint}</td>
-                          <td className="font-mono text-xs text-muted">{st.tests}</td>
-                          <td className="text-right font-mono text-xs font-bold">{st.points}đ</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </Table>
-                </div>
-              )}
-
-              {/* 4 Checkbox xác minh kỹ thuật bắt buộc */}
-              <div className="rounded-xl border border-line bg-surface p-4">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <UserCheck className="size-4 text-primary" />
-                    <span className="text-sm font-semibold">
-                      Danh mục Kiểm định Bắt buộc của Hội đồng ({checkedCount}/4)
-                    </span>
-                  </div>
-                  {!allChecked && (
-                    <button
-                      type="button"
-                      onClick={checkAllCurrent}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                    >
-                      <CheckCheck className="size-3.5" />
-                      Đánh dấu đạt cả 4 mục
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  {REVIEW_CHECKLIST_LABELS.map((label, idx) => {
-                    const checked = currentChecks[idx] ?? false;
-                    return (
-                      <label
-                        key={idx}
-                        className={cn(
-                          "flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-xs transition-colors",
-                          checked
-                            ? "border-success/30 bg-success/8 text-fg"
-                            : "border-line bg-card text-muted hover:border-line-strong",
-                        )}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleCheck(idx)}
-                          className="mt-0.5 size-4 accent-primary"
-                        />
-                        <span className="leading-relaxed">{label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Gắn nhãn chủ đề chính thức (Official Topic Tags) */}
-              <div className="rounded-xl border border-line bg-surface p-4">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-sm font-semibold">
-                    <Tags className="size-4 text-info" />
-                    Gán nhãn Chủ đề Thuật toán Chính thức ({selected.officialTags.length} nhãn)
-                  </div>
-                  <span className="text-[11px] text-subtle">
-                    Hiển thị trên bộ lọc Ngân hàng bài tập & Radar năng lực
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {OFFICIAL_TOPIC_TAGS.map((tag) => {
-                    const active = selected.officialTags.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => toggleOfficialTag(tag)}
-                        className={cn(
-                          "rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
-                          active
-                            ? "border-primary bg-primary/15 text-primary"
-                            : "border-line bg-card text-muted hover:border-line-strong hover:text-fg",
-                        )}
-                      >
-                        {active ? `✓ ${tag}` : `+ ${tag}`}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Nhận xét phản biện & Cụm nút Quyết định */}
-              <div className="space-y-3 border-t border-line pt-4">
-                <div>
-                  <label className="label" htmlFor="reviewer-feedback">
-                    Biên bản nhận xét / Yêu cầu chỉnh sửa gửi Giảng viên Ra đề
-                  </label>
-                  <textarea
-                    id="reviewer-feedback"
-                    rows={3}
-                    className="input text-xs leading-relaxed"
-                    placeholder="Nhập ghi chú thẩm định chuyên môn (bắt buộc nếu Từ chối & trả lại)..."
-                    value={currentFeedback}
-                    onChange={(e) =>
-                      setFeedbackByProblem((prev) => ({
-                        ...prev,
-                        [selected.id]: e.target.value,
-                      }))
-                    }
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="text-xs text-muted">
-                    Quyết định sẽ lưu nhật ký Audit Log kèm chữ ký số của thành viên Hội đồng.
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <Button
-                      variant="danger"
-                      onClick={() => transitionStatus("REJECTED")}
-                    >
-                      <X className="size-4" />
-                      ✕ Từ chối & trả lại
+                    <div className="flex-1 text-[11px] text-muted">{item._count.testCases} test · {item._count.subtasks} subtask · TL {item.timeLimitMs} ms · ML {item.memoryLimitMb} MB<br />Cập nhật {formatDate(item.updatedAt)}</div>
+                    <Button className="w-full" onClick={() => { setSelectedId(item.id); setViewingDetail(true); }}>
+                      <Eye /> Xem chi tiết
                     </Button>
-                    <Button
-                      variant="success"
-                      onClick={() => transitionStatus("APPROVED")}
-                    >
-                      <Check className="size-4" />
-                      ✓ Phê duyệt
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </CardBody>
-          </Card>
+                  </CardBody>
+                </Card>
+              ))}
+            </div>
+          )}
         </div>
+        }
+
+        {viewingDetail && <div className="space-y-5 lg:col-span-12">
+          <Button variant="outline" onClick={() => setViewingDetail(false)}>
+            <ArrowLeft /> Quay lại danh sách đề chờ duyệt
+          </Button>
+          {loadingDetail ? (
+            <Card><CardBody className="flex items-center gap-2 text-sm text-muted"><LoaderCircle className="size-4 animate-spin" /> Đang tải nội dung đề…</CardBody></Card>
+          ) : !detail ? (
+            <Card><CardBody className="text-sm text-muted">Chọn một đề trong hàng đợi để xem nội dung và xử lý.</CardBody></Card>
+          ) : (
+            <>
+              <Card className="border-line-strong">
+                <CardHeader
+                  icon={<ClipboardCheck />}
+                  title={<div className="flex flex-wrap items-center gap-2"><span className="font-mono text-primary">{detail.id.slice(0, 8)}</span><span>— {detail.title}</span><ProblemStatusBadge status={detail.status} /></div>}
+                  description={`Tác giả: ${detail.author?.fullName ?? "Không xác định"}${detail.author?.email ? ` (${detail.author.email})` : ""} · Cập nhật ${formatDate(activeSummary?.updatedAt ?? "")}`}
+                />
+                <CardBody className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <div className="rounded-xl border border-line bg-surface p-3"><div className="text-xs text-muted">Time limit</div><div className="mt-1 font-mono font-semibold">{detail.timeLimitMs} ms</div></div>
+                    <div className="rounded-xl border border-line bg-surface p-3"><div className="text-xs text-muted">Memory limit</div><div className="mt-1 font-mono font-semibold">{detail.memoryLimitMb} MB</div></div>
+                    <div className="rounded-xl border border-line bg-surface p-3"><div className="text-xs text-muted">Test mẫu / ẩn</div><div className="mt-1 font-mono font-semibold">{sampleCount} / {hiddenCount}</div></div>
+                    <div className="rounded-xl border border-line bg-surface p-3"><div className="text-xs text-muted">Lời giải chuẩn</div><div className={cn("mt-1 font-semibold", detail.isVerified ? "text-success" : "text-warning")}>{detail.isVerified ? `Đã xác minh${detail.referenceLanguage ? ` · ${detail.referenceLanguage}` : ""}` : "Chưa xác minh"}</div></div>
+                  </div>
+                  <div className="flex flex-wrap gap-2"><DifficultyBadge difficulty={detail.difficulty} /><Badge tone="primary">{detail.scoringType}</Badge><Badge tone="neutral">{detail.visibility}</Badge>{detail.tags.map((tag) => <Badge key={tag} tone="info">{tag}</Badge>)}</div>
+                  {!detail.isVerified && <div className="flex gap-2 rounded-xl border border-warning/35 bg-warning/10 p-3 text-sm text-warning"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>Lời giải chuẩn chưa được xác minh. Theo quy trình, đề cần vượt qua xác minh trước khi Hội đồng phê duyệt.</span></div>}
+
+                  <DetailSection title="Nội dung đề bài">
+                    <div className="max-h-72 overflow-auto whitespace-pre-wrap text-sm leading-relaxed text-muted">{detail.statement}</div>
+                  </DetailSection>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <DetailSection title="Input"><div className="whitespace-pre-wrap text-sm text-muted">{detail.inputDescription}</div></DetailSection>
+                    <DetailSection title="Output"><div className="whitespace-pre-wrap text-sm text-muted">{detail.outputDescription}</div></DetailSection>
+                  </div>
+                  <DetailSection title="Ràng buộc"><div className="whitespace-pre-wrap font-mono text-sm text-muted">{detail.constraints}</div></DetailSection>
+                  <DetailSection title={`Test case đã lưu (${detail.testCases.length})`}>
+                    {detail.testCases.length === 0 ? <p className="text-sm text-muted">Đề chưa có test case.</p> : (
+                      <div className="max-h-[32rem] space-y-3 overflow-y-auto pr-1">
+                        {detail.testCases.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((test, index) => (
+                          <div key={test.id} className="rounded-lg border border-line bg-card p-3">
+                            <div className="mb-2 flex items-center justify-between gap-2"><span className="font-mono text-xs font-semibold">Test #{index + 1}</span><Badge tone={test.visibility === "SAMPLE" ? "primary" : "neutral"}>{test.visibility === "SAMPLE" ? "Mẫu" : "Ẩn"}</Badge></div>
+                            <div className="grid gap-3 md:grid-cols-2">
+                              <div><div className="mb-1 text-[11px] text-muted">Input</div><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-bg p-2 font-mono text-xs">{test.input}</pre></div>
+                              <div><div className="mb-1 text-[11px] text-muted">Output</div><pre className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-md bg-bg p-2 font-mono text-xs">{test.output}</pre></div>
+                            </div>
+                            {test.explanation && <p className="mt-2 text-xs text-muted">Giải thích: {test.explanation}</p>}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </DetailSection>
+                  {detail.subtasks.length > 0 && <DetailSection title={`Subtask (${subtaskScore} / 100 điểm)`}>
+                    <div className="space-y-2">{detail.subtasks.slice().sort((a, b) => a.orderIndex - b.orderIndex).map((subtask, index) => <div key={subtask.id} className="rounded-lg border border-line bg-card p-3 text-sm"><div className="flex justify-between gap-3"><span className="font-medium">#{index + 1} · {subtask.name}</span><span className="font-mono">{subtask.maxScore} điểm</span></div><p className="mt-1 whitespace-pre-wrap text-xs text-muted">{subtask.constraintsNote}</p></div>)}</div>
+                  </DetailSection>}
+                  {detail.reviewComment && <div className="rounded-xl border border-warning/30 bg-warning/8 p-3 text-sm"><div className="font-semibold text-warning">Nhận xét lần duyệt trước</div><p className="mt-1 whitespace-pre-wrap text-muted">{detail.reviewComment}</p></div>}
+                </CardBody>
+              </Card>
+
+              <Card>
+                <CardHeader title="Checklist kiểm định của Hội đồng" description="Các dấu chọn này chỉ áp dụng trong phiên hiện tại; quyết định và nhận xét mới được lưu vào database." />
+                <CardBody className="space-y-2">
+                  {REVIEW_CHECKLIST.map((label, index) => <label key={label} className={cn("flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-xs", checks[index] ? "border-success/30 bg-success/8 text-fg" : "border-line bg-card text-muted hover:border-line-strong")}>
+                    <input type="checkbox" checked={checks[index] ?? false} onChange={() => toggleCheck(index)} className="mt-0.5 size-4 accent-primary" />
+                    <span className="leading-relaxed">{label}</span>
+                  </label>)}
+                  <div className="space-y-3 border-t border-line pt-4">
+                    <label htmlFor="reviewer-comment" className="label">Nhận xét / lý do trả lại</label>
+                    <textarea id="reviewer-comment" rows={3} maxLength={2000} className="input text-sm" placeholder="Bắt buộc khi trả đề để chỉnh sửa; có thể để trống khi duyệt." value={comment} onChange={(event) => setComment(event.target.value)} />
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button variant="danger" onClick={() => void submitDecision("REJECT")} disabled={savingDecision || detail.status !== "IN_REVIEW"}>
+                        {savingDecision ? <LoaderCircle className="animate-spin" /> : <X />} Trả lại chỉnh sửa
+                      </Button>
+                      <Button variant="success" onClick={() => void submitDecision("APPROVE")} disabled={savingDecision || detail.status !== "IN_REVIEW" || !detail.isVerified || !allChecked}>
+                        {savingDecision ? <LoaderCircle className="animate-spin" /> : <Check />} Phê duyệt đề
+                      </Button>
+                    </div>
+                  </div>
+                </CardBody>
+              </Card>
+            </>
+          )}
+        </div>}
       </div>
     </div>
   );

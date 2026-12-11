@@ -2,28 +2,13 @@
 
 NestJS + TypeScript + PostgreSQL + Prisma + Docker Sandbox Runner.
 
-## Thiết kế schema cho Luồng 5–8
-
-Schema Prisma có thêm **17 model**, dùng lại `Tenant`, `User`, `Problem`, `Subtask` và `TestCase` hiện có.
-
-| Luồng | Số bảng mới | Model |
-| --- | ---: | --- |
-| 5 · Kỳ thi và tính điểm | 7 | `Contest`, `ContestProblem`, `ContestParticipant`, `Submission`, `SubmissionJudgment`, `ContestScore`, `ContestSnapshot` |
-| 6 · Tái chấm | 3 | `ProblemTestRevision`, `RejudgeBatch`, `RejudgeItem` |
-| 7 · Giám sát và đạo văn | 4 | `ProctorEvent`, `ProctorAction`, `PlagiarismScan`, `PlagiarismMatch` |
-| 8 · AI và năng lực | 3 | `AiTutorInteraction`, `CodePlayback`, `CandidateAssessment` |
-
-Khi triển khai service, dùng lịch thi và quyền theo tenant để kiểm tra bài thuộc kỳ thi và người nộp đã đăng ký. Chấm lại tạo lượt `SubmissionJudgment` mới theo phiên bản test/checker. Tạo snapshot khi freeze và khi công bố để API công khai có thể phục vụ bảng điểm đúng thời điểm.
-
-Mỗi batch có khóa chống trùng theo tenant và người tạo. Mỗi item chỉ xuất hiện một lần trong batch. Service cần kiểm tra phạm vi batch, sắp thứ tự hai ID trước khi lưu cặp tương đồng và ghi điểm/rank mới trong lần chốt kết quả. Thiết kế hiện tại giữ lý do tái chấm và thao tác giám thị ngay trên bản ghi nghiệp vụ.
-
-Migration tạo baseline cho schema cũ và hiện thực hóa các bảng đã khai báo trong schema Prisma. Backend triển khai nghiệp vụ Luồng 5. Các bảng Luồng 6–8 chuẩn bị cấu trúc dữ liệu cho giai đoạn sau. FE dùng mock trong trình duyệt.
-
 ## Migration Database
 
-- Database mới chạy `npm exec -- prisma migrate deploy`, sau đó `npm run prisma:generate`. Cấu hình `DATABASE_URL` qua môi trường hoặc file `.env`.
-- Database đã có bảng do `db push` cần đối chiếu cấu trúc với các file SQL trước. Nếu các bảng cũ khớp hoàn toàn baseline và chưa có nhóm bảng kỳ thi, đánh dấu baseline bằng `npm exec -- prisma migrate resolve --applied 20261211000100_baseline`, sau đó chạy `migrate deploy`.
-- Với database đã có nhóm bảng kỳ thi, kiểm tra schema thực tế và lịch sử migration trước khi áp dụng. Các lệnh trên dành cho database có cấu trúc tương ứng với trạng thái được mô tả.
+Database mới chạy `npm exec -- prisma migrate deploy` rồi `npm run prisma:generate` với `DATABASE_URL` đã cấu hình.
+
+Sau merge, giữ lịch migration bắt đầu tại `20261208022243_init`. Migration `20261212000100_contest_lifecycle` bổ sung mốc vào thi, chốt kết quả, lịch sử verdict và snapshot. Các bảng phác thảo Luồng 6–8 thuộc lịch thử nghiệm cũ.
+
+Nếu database đã chạy baseline thử nghiệm `20261211000100_baseline` hoặc được tạo bằng `db push`, hãy đối chiếu schema và dùng database mới hoặc lập kế hoạch chuyển dữ liệu trước khi deploy. Merge không thay đổi database đang chạy.
 
 ## API Luồng 5 · Kỳ thi
 

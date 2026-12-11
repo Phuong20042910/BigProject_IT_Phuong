@@ -113,7 +113,6 @@ export class CreateProblemDto {
   memoryLimitMb!: number;
 
   @IsArray()
-  @ArrayNotEmpty()
   @ArrayUnique()
   @IsIn(ALLOWED_LANGUAGES, { each: true })
   allowedLanguages!: string[];
@@ -278,4 +277,11 @@ export class ReviewProblemDto {
   @IsString()
   @MaxLength(2000)
   comment?: string;
+}
+
+export class RequestPublicVisibilityDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(2000)
+  comment!: string;
 }

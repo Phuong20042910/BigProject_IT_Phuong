@@ -1,6 +1,5 @@
 import type {
   Difficulty,
-  Language,
   ProblemStatus,
   ProblemVisibility,
   ScoringType,
@@ -142,52 +141,6 @@ export const VISIBILITY_META: Record<
     description: "Ẩn tuyệt đối khỏi danh sách luyện tập; chỉ mở khi kỳ thi chuyển sang RUNNING.",
   },
 };
-
-export interface LanguageMultiplierInfo {
-  id: Language;
-  label: string;
-  timeMultiplier: number;
-  memoryBonusMb: number;
-  reason: string;
-}
-
-export const LANGUAGE_MULTIPLIERS: LanguageMultiplierInfo[] = [
-  {
-    id: "cpp20",
-    label: "C++20 (GCC 12)",
-    timeMultiplier: 1.0,
-    memoryBonusMb: 0,
-    reason: "Chuẩn tham chiếu gốc (C++ ×1.0)",
-  },
-  {
-    id: "go122",
-    label: "Go 1.22",
-    timeMultiplier: 1.5,
-    memoryBonusMb: 64,
-    reason: "Bù chi phí Goroutine scheduler & GC",
-  },
-  {
-    id: "java17",
-    label: "Java 17 (OpenJDK)",
-    timeMultiplier: 2.0,
-    memoryBonusMb: 128,
-    reason: "Bù thời gian khởi tạo JVM & JIT (Java ×2.0)",
-  },
-  {
-    id: "node20",
-    label: "Node.js 20 (V8)",
-    timeMultiplier: 2.5,
-    memoryBonusMb: 128,
-    reason: "Bù biên dịch động V8 JIT",
-  },
-  {
-    id: "python311",
-    label: "Python 3.11",
-    timeMultiplier: 3.0,
-    memoryBonusMb: 64,
-    reason: "Bù vòng lặp thông dịch CPython (Python ×3.0)",
-  },
-];
 
 export interface AuthoringTestCase {
   index: number;

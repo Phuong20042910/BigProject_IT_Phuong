@@ -10,9 +10,6 @@ import { ContestService } from './contest.service';
 export class ContestController {
   constructor(private readonly contests: ContestService) {}
 
-  @Get()
-  list(@CurrentUser() user: AuthUser) { return this.contests.list(user); }
-
   @Get(':id')
   detail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) { return this.contests.detail(user, id); }
 

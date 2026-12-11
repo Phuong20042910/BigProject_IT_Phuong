@@ -4,22 +4,22 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AuthForm, type AuthMode } from "@/components/auth/auth-form";
 import { useApp } from "@/context/app-context";
-import { liveAuth, type LiveTenant } from "@/lib/api/live-api";
-import { errorText, useApiAction, useLiveSession } from "./live-session";
+import { authApi, type AuthTenant } from "@/lib/api/services/auth.api";
+import { ROLE_HOME } from "@/lib/nav";
+import { errorText, useApiAction } from "./live-session";
 
 export function LiveLogin({ mode }: { mode: AuthMode }) {
-  const [tenants, setTenants] = useState<LiveTenant[]>([]);
+  const [tenants, setTenants] = useState<AuthTenant[]>([]);
   const [tenant, setTenant] = useState("");
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const { store } = useLiveSession();
-  const { setRole, setTenantSlug } = useApp();
+  const { login, register } = useApp();
   const router = useRouter();
   const action = useApiAction();
 
   useEffect(() => {
     const controller = new AbortController();
-    liveAuth.tenants(controller.signal).then((items) => {
+    authApi.listTenants().then((items) => {
       if (!controller.signal.aborted) setTenants(items);
     }).catch((error) => {
       if (!controller.signal.aborted) setLoadError(errorText(error));
@@ -31,17 +31,8 @@ export function LiveLogin({ mode }: { mode: AuthMode }) {
     busy={action.busy} error={action.failed ? action.message : undefined} tenantError={loadError}
     onRetryTenants={() => { setLoadError(""); setAttempt((value) => value + 1); }}
     onSubmit={({ email, password, name, tenant: slug }) => void action.run(async () => {
-      const result = mode === "register" ? await liveAuth.register(email, password, name, slug)
-        : await liveAuth.login(email, password, slug || undefined);
-      const profile = await liveAuth.me(result.accessToken);
-      store({ ...result, memberships: profile.memberships });
-      const activeSlug = result.tenant?.slug ?? slug;
-      if (activeSlug) setTenantSlug(activeSlug);
-      const roles = result.user.roles ?? [];
-      if (roles.includes("TA")) setRole("TA");
-      else if (roles.includes("PS")) setRole("PS");
-      else if (roles.includes("PR")) setRole("PR");
-      else setRole("CT");
-      router.replace("/problems");
+      const role = mode === "register" ? await register({ email, password, fullName: name, tenantSlug: slug })
+        : await login({ email, password, tenantSlug: slug });
+      router.replace(ROLE_HOME[role]);
     })} />;
 }

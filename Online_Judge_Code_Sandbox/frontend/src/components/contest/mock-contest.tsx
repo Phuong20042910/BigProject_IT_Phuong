@@ -28,9 +28,9 @@ export function MockContestPage({ id, scoreboard = false }: { id: string; scoreb
 
   const contest = phaseAt(raw, now);
   const problems = contestProblems(contest);
-  const organizer = role === "PS" || role === "TA" || role === "ALL";
-  const participant = role === "CT" || role === "ALL";
-  const canPublish = role === "TA" || role === "ALL";
+  const organizer = role === "PS" || role === "TA";
+  const participant = role === "CT";
+  const canPublish = role === "TA";
   const canSeeInternal = canPublish || role === "PR";
   const registered = contest.registrations?.includes(userName);
   const batchProgress = contest.batch && getBatchProgress(contest.batch, now);

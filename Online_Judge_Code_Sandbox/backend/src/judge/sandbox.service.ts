@@ -13,6 +13,7 @@ import {
 
 const MAX_OUTPUT_BYTES = 64 * 1024; // 64 KB cap to prevent output flooding
 const COMPILE_TIMEOUT_MS = 15_000;
+const DOCKER_STARTUP_TIMEOUT_MS = Number(process.env.SANDBOX_STARTUP_TIMEOUT_MS || 120_000);
 
 interface DockerLangSpec {
   image: string;
@@ -57,8 +58,18 @@ interface ProcessExecResult {
   stderr: string;
   exitCode: number | null;
   timedOut: boolean;
+  startupTimedOut: boolean;
+  compileTimedOut: boolean;
+  executionStarted: boolean;
   timeMs: number;
   spawnError?: string;
+}
+
+interface ProcessTimingOptions {
+  compileStartMarker?: string;
+  compileTimeoutMs?: number;
+  executionStartMarker?: string;
+  executionTimeoutMs?: number;
 }
 
 @Injectable()
@@ -101,9 +112,11 @@ export class SandboxService {
       await fs.writeFile(path.join(tempDir, spec.sourceFile), sourceCode, 'utf8');
 
       // Shell script inside container: compile (if needed) then run with strict exit code separation
+      const compileStartMarker = `__OJ_COMPILE_START_${runId}__`;
+      const executionStartMarker = `__OJ_EXEC_START_${runId}__`;
       const innerCmd = spec.compileCmd
-        ? `${spec.compileCmd} || exit 101; exec ${spec.runCmd}`
-        : `exec ${spec.runCmd}`;
+        ? `printf '%s\\n' '${compileStartMarker}' >&2; ${spec.compileCmd} || exit 101; printf '%s\\n' '${executionStartMarker}' >&2; exec ${spec.runCmd}`
+        : `printf '%s\\n' '${executionStartMarker}' >&2; exec ${spec.runCmd}`;
 
       const dockerArgs: string[] = [
         'run',
@@ -133,18 +146,53 @@ export class SandboxService {
         innerCmd,
       ];
 
-      // Allow extra budget for container startup + compile if compiled language
-      const hostTimeoutMs = spec.compileCmd ? timeLimitMs + COMPILE_TIMEOUT_MS : timeLimitMs + 3_000;
-      const execResult = await this.spawnBounded('docker', dockerArgs, stdin, hostTimeoutMs);
+      // Docker startup and image pulls happen before compile/run; count those separately from contestant runtime.
+      const execResult = await this.spawnBounded(
+        'docker',
+        dockerArgs,
+        stdin,
+        DOCKER_STARTUP_TIMEOUT_MS,
+        {
+          ...(spec.compileCmd ? { compileStartMarker, compileTimeoutMs: COMPILE_TIMEOUT_MS } : {}),
+          executionStartMarker,
+          executionTimeoutMs: timeLimitMs,
+        },
+      );
+
+      if (execResult.startupTimedOut) {
+        this.forceRemoveContainer(containerName);
+        return {
+          status: 'SYSTEM_ERROR',
+          stdout: execResult.stdout,
+          stderr: 'Docker chưa khởi động được sandbox trong thời gian cho phép. Hãy kiểm tra Docker và image ngôn ngữ.',
+          exitCode: null,
+          timeMs: 0,
+          memoryKb: 0,
+          sandboxMode: 'docker',
+        };
+      }
 
       if (execResult.timedOut) {
         this.forceRemoveContainer(containerName);
         return {
           status: 'TLE',
           stdout: execResult.stdout,
-          stderr: execResult.stderr || `Time Limit Exceeded (${timeLimitMs} ms)`,
+          stderr: `Time Limit Exceeded (${execResult.timeMs} ms > ${timeLimitMs} ms)`,
           exitCode: null,
-          timeMs: timeLimitMs,
+          timeMs: execResult.timeMs,
+          memoryKb: 0,
+          sandboxMode: 'docker',
+        };
+      }
+
+      if (execResult.compileTimedOut) {
+        this.forceRemoveContainer(containerName);
+        return {
+          status: 'CE',
+          stdout: execResult.stdout,
+          stderr: execResult.stderr || `Compilation timed out (${COMPILE_TIMEOUT_MS} ms)`,
+          exitCode: 101,
+          timeMs: 0,
           memoryKb: 0,
           sandboxMode: 'docker',
         };
@@ -175,6 +223,18 @@ export class SandboxService {
         };
       }
 
+      if (!execResult.executionStarted) {
+        return {
+          status: 'SYSTEM_ERROR',
+          stdout: execResult.stdout,
+          stderr: execResult.stderr || 'Docker không khởi chạy được chương trình trong sandbox.',
+          exitCode: execResult.exitCode,
+          timeMs: execResult.timeMs,
+          memoryKb: 0,
+          sandboxMode: 'docker',
+        };
+      }
+
       if (execResult.exitCode === 137) {
         return {
           status: 'MLE',
@@ -199,7 +259,7 @@ export class SandboxService {
         };
       }
 
-      if (execResult.timeMs > timeLimitMs && !spec.compileCmd) {
+      if (execResult.timeMs > timeLimitMs) {
         return {
           status: 'TLE',
           stdout: execResult.stdout,
@@ -307,11 +367,16 @@ export class SandboxService {
     args: string[],
     stdinData: string,
     timeoutMs: number,
+    timing?: ProcessTimingOptions,
   ): Promise<ProcessExecResult> {
     return new Promise((resolve) => {
       const start = Date.now();
       let settled = false;
       let timedOut = false;
+      let startupTimedOut = false;
+      let compileTimedOut = false;
+      let phase: 'startup' | 'compile' | 'execution' = timing ? 'startup' : 'execution';
+      let executionStartedAt: number | null = timing ? null : start;
       let stdoutBuf = Buffer.alloc(0);
       let stderrBuf = Buffer.alloc(0);
 
@@ -320,14 +385,21 @@ export class SandboxService {
         windowsHide: true,
       });
 
-      const timer = setTimeout(() => {
-        timedOut = true;
-        try {
-          child.kill('SIGKILL');
-        } catch {
-          // ignore
-        }
-      }, timeoutMs);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const armTimer = (durationMs: number) => {
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(() => {
+          if (phase === 'startup') startupTimedOut = true;
+          else if (phase === 'compile') compileTimedOut = true;
+          else timedOut = true;
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // ignore
+          }
+        }, durationMs);
+      };
+      armTimer(timeoutMs);
 
       const finish = (exitCode: number | null, spawnError?: string) => {
         if (settled) return;
@@ -338,7 +410,10 @@ export class SandboxService {
           stderr: stderrBuf.toString('utf8'),
           exitCode,
           timedOut,
-          timeMs: Date.now() - start,
+          startupTimedOut,
+          compileTimedOut,
+          executionStarted: executionStartedAt !== null,
+          timeMs: Date.now() - (executionStartedAt ?? start),
           spawnError,
         });
       };
@@ -354,6 +429,36 @@ export class SandboxService {
         if (stderrBuf.length < MAX_OUTPUT_BYTES) {
           const remaining = MAX_OUTPUT_BYTES - stderrBuf.length;
           stderrBuf = Buffer.concat([stderrBuf, chunk.subarray(0, remaining)]);
+        }
+
+        const activateMarker = (value: string, nextPhase: 'compile' | 'execution') => {
+          const marker = Buffer.from(value, 'utf8');
+          const markerIndex = stderrBuf.indexOf(marker);
+          if (markerIndex < 0) return false;
+
+          stderrBuf = Buffer.concat([
+            stderrBuf.subarray(0, markerIndex),
+            stderrBuf.subarray(markerIndex + marker.length),
+          ]);
+          phase = nextPhase;
+          if (nextPhase === 'compile') {
+            armTimer(timing?.compileTimeoutMs ?? COMPILE_TIMEOUT_MS);
+          } else {
+            executionStartedAt = Date.now();
+            armTimer(timing?.executionTimeoutMs ?? timeoutMs);
+          }
+          return true;
+        };
+
+        if (timing && phase === 'startup') {
+          if (timing.compileStartMarker) {
+            activateMarker(timing.compileStartMarker, 'compile');
+          } else if (timing.executionStartMarker) {
+            activateMarker(timing.executionStartMarker, 'execution');
+          }
+        }
+        if (timing && phase === 'compile' && timing.executionStartMarker) {
+          activateMarker(timing.executionStartMarker, 'execution');
         }
       });
 
