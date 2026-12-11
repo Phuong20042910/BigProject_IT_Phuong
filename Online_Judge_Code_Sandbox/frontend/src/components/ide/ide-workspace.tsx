@@ -81,7 +81,6 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
 
   const [language, setLanguage] = useState<Language>("python311");
   const [code, setCode] = useState<string>(() => CODE_TEMPLATES.python311);
-  const [draftSavedAt, setDraftSavedAt] = useState<string | null>(null);
   const [simulatedVerdict, setSimulatedVerdict] = useState<Verdict>("AC");
 
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("sample");
@@ -95,22 +94,30 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
   const isResizingRef = useRef(false);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const submissionSeqRef = useRef<number>(784600);
+  const codeByLanguageRef = useRef<Partial<Record<Language, string>>>({ python311: CODE_TEMPLATES.python311 });
 
   const activeContestId = contest?.id ?? "";
 
-  const getDraftKey = useCallback(
-    (lang: Language) =>
-      `cj.draft:v2:${tenant.slug}:${contest?.id ?? "practice"}:${problem.id}:${lang}`,
-    [tenant.slug, contest?.id, problem.id],
-  );
-
   useEffect(() => {
-    const saved = localStorage.getItem(getDraftKey(language));
-    if (saved !== null) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setCode(saved);
-    }
-  }, [getDraftKey, language]);
+    const scopeKey = contest?.id ?? "practice";
+    const legacyPrefix = `cj.draft:v2:${tenant.slug}:${scopeKey}:${problem.id}:`;
+    const accountScopedSuffix = `:${tenant.slug}:${scopeKey}:${problem.id}:`;
+    const clearPersistedCode = () => {
+      try {
+        for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+          const key = localStorage.key(index);
+          if (key && (key.startsWith(legacyPrefix) || (key.startsWith("cj.draft:v3:") && key.includes(accountScopedSuffix)))) {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Code remains session-only even when browser storage is unavailable.
+      }
+    };
+
+    clearPersistedCode();
+    return clearPersistedCode;
+  }, [contest?.id, problem.id, tenant.slug]);
 
   const clearAllTimers = useCallback(() => {
     for (const id of timersRef.current) {
@@ -154,24 +161,22 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
     (execution.kind === "submitting" && execution.phase !== "DONE");
 
   const handleCodeChange = (nextCode: string) => {
+    codeByLanguageRef.current[language] = nextCode;
     setCode(nextCode);
-    localStorage.setItem(getDraftKey(language), nextCode);
-    setDraftSavedAt(
-      new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
-    );
   };
 
   const handleLanguageChange = (nextLang: Language) => {
+    codeByLanguageRef.current[language] = code;
     setLanguage(nextLang);
-    const saved = localStorage.getItem(getDraftKey(nextLang));
-    setCode(saved ?? CODE_TEMPLATES[nextLang]);
+    const nextCode = codeByLanguageRef.current[nextLang] ?? CODE_TEMPLATES[nextLang];
+    codeByLanguageRef.current[nextLang] = nextCode;
+    setCode(nextCode);
   };
 
   const handleResetCode = () => {
     const starter = CODE_TEMPLATES[language];
+    codeByLanguageRef.current[language] = starter;
     setCode(starter);
-    localStorage.removeItem(getDraftKey(language));
-    setDraftSavedAt(null);
     toast({
       title: "Đã đặt lại code mẫu khởi tạo",
       description: `Khôi phục template mặc định cho ${LANGUAGES.find((l) => l.id === language)?.label}.`,
@@ -180,6 +185,8 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
   };
 
   const handleLoadSubmissionCode = (sourceCode: string, lang: Language) => {
+    codeByLanguageRef.current[language] = code;
+    codeByLanguageRef.current[lang] = sourceCode;
     setLanguage(lang);
     setCode(sourceCode);
     toast({
@@ -564,9 +571,6 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
 
         <div className="flex flex-wrap items-center gap-2">
           {!contest && <Badge tone="primary">Luyện tập</Badge>}
-          <span className="hidden rounded-lg bg-surface px-2.5 py-1.5 text-xs text-muted sm:inline-block">
-            {draftSavedAt ? `Đã lưu lúc ${draftSavedAt}` : "Đã lưu bản nháp"}
-          </span>
 
           <Button variant="secondary" size="md" onClick={handleRunSample} disabled={isBusy}>
             <Play className="size-3.5" />
