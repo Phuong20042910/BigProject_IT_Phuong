@@ -15,7 +15,7 @@ export function ProblemEditorToolbar({
 }) {
   function wrapSelection(prefix: string, suffix: string, fallback: string) {
     const field = editorRef.current;
-    if (!field) return;
+    if (!field || field.selectionStart === null || field.selectionEnd === null) return;
     const start = field.selectionStart;
     const end = field.selectionEnd;
     const selected = value.slice(start, end) || fallback;
@@ -29,7 +29,7 @@ export function ProblemEditorToolbar({
 
   function insertText(text: string) {
     const field = editorRef.current;
-    if (!field) return;
+    if (!field || field.selectionStart === null || field.selectionEnd === null) return;
     const start = field.selectionStart;
     const end = field.selectionEnd;
     onChange(`${value.slice(0, start)}${text}${value.slice(end)}`);
@@ -41,7 +41,7 @@ export function ProblemEditorToolbar({
 
   function insertSuperscript() {
     const field = editorRef.current;
-    if (!field) return;
+    if (!field || field.selectionStart === null || field.selectionEnd === null) return;
     let start = field.selectionStart;
     const end = field.selectionEnd;
     let selected = value.slice(start, end);

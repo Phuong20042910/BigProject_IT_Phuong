@@ -11,6 +11,7 @@ import {
 } from '@prisma/client';
 import type { AuthUser } from './auth/auth.types';
 import { CreateContestDto } from './contests.dto';
+import { phaseAt } from './contest/contest-scoring';
 import { PrismaService } from './prisma.service';
 
 @Injectable()
@@ -27,7 +28,7 @@ export class ContestsService {
     const contests = await this.db.contest.findMany({
       where: {
         ...(!user.isSuperAdmin || user.tenantId ? { tenantId: user.tenantId } : {}),
-        ...(!canViewDrafts ? { status: { in: [ContestStatus.SCHEDULED, ContestStatus.RUNNING, ContestStatus.FROZEN, ContestStatus.ENDED] } } : {}),
+        ...(!canViewDrafts ? { status: { in: [ContestStatus.SCHEDULED, ContestStatus.RUNNING, ContestStatus.FROZEN, ContestStatus.ENDED, ContestStatus.FINALIZED] } } : {}),
       },
       include: {
         problems: { orderBy: { orderIndex: 'asc' }, select: { problemId: true } },
@@ -136,7 +137,7 @@ export class ContestsService {
       title: contest.title,
       description: contest.description ?? '',
       scoringType: contest.scoringMode === ContestScoringMode.ICPC ? ScoringType.ACM_ICPC : ScoringType.IOI,
-      status: contest.status,
+      status: phaseAt({ status: contest.status, startsAt: contest.startTime, endsAt: contest.endTime, freezeMinutes: contest.freezeMinutes }, new Date()),
       startsAt: contest.startTime.toISOString(),
       durationMinutes: Math.max(1, Math.round((contest.endTime.getTime() - contest.startTime.getTime()) / 60_000)),
       freezeMinutes: contest.freezeMinutes,

@@ -328,6 +328,7 @@ model Submission {
   language         ProgrammingLanguage       @relation(fields: [languageId], references: [id], onDelete: Restrict)
   contestProblem   ContestProblem?           @relation(fields: [contestProblemId], references: [id], onDelete: SetNull)
   testResults      SubmissionTestResult[]
+  judgments        SubmissionJudgment[]
   bestForSubtasks  ContestSubtaskBestScore[] @relation("BestSubmission")
 
   @@index([userId, submittedAt])
@@ -365,6 +366,7 @@ enum ContestStatus {
   FROZEN
   ENDED
   CANCELLED
+  FINALIZED
 }
 
 enum ContestParticipantStatus {
@@ -383,6 +385,7 @@ model Contest {
   endTime               DateTime
   registrationStartTime DateTime?
   registrationEndTime   DateTime?
+  finalizedAt           DateTime?
   freezeMinutes         Int                  @default(0)
   proctoring            Boolean              @default(false)
   codePlayback          Boolean              @default(false)
@@ -395,6 +398,7 @@ model Contest {
   problems              ContestProblem[]
   participants          ContestParticipant[]
   scores                ContestScore[]
+  snapshots             ContestSnapshot[]
 
   @@index([status, startTime])
   @@index([tenantId, status, startTime])
@@ -422,6 +426,7 @@ model ContestParticipant {
   id           String                   @id @default(uuid())
   contestId    String
   userId       String
+  startedAt    DateTime?
   registeredAt DateTime                 @default(now())
   status       ContestParticipantStatus @default(REGISTERED)
   contest      Contest                  @relation(fields: [contestId], references: [id], onDelete: Cascade)
@@ -465,4 +470,37 @@ model ContestSubtaskBestScore {
   @@unique([contestProblemId, userId, subtaskId])
   @@index([userId])
   @@map("ContestSubtaskBestScores")
+}
+
+enum SnapshotKind {
+  FROZEN
+  FINAL
+}
+
+model ContestSnapshot {
+  id String @id @default(uuid())
+  contestId String
+  kind SnapshotKind
+  rows Json
+  createdAt DateTime @default(now())
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@unique([contestId, kind])
+  @@map("ContestSnapshots")
+}
+
+model SubmissionJudgment {
+  id String @id @default(uuid())
+  submissionId String
+  attempt Int
+  verdict String
+  score Int?
+  subtaskScores Json?
+  timeMs Int?
+  memoryKb Int?
+  judgedAt DateTime @default(now())
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, attempt])
+  @@map("SubmissionJudgments")
 }

@@ -1,21 +1,11 @@
 import { Suspense } from "react";
-import { ScoreboardView } from "@/components/contest/scoreboard-view";
-import { RoleGuard } from "@/components/layout/role-guard";
+import { LiveScoreboard } from "@/components/live/live-contests";
 
-export default async function ContestScoreboardPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+async function ContestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  return <LiveScoreboard id={id} />;
+}
 
-  return (
-    <Suspense
-      fallback={<div className="rounded-xl border border-line bg-card p-6 text-sm text-muted">Đang tải bảng xếp hạng…</div>}
-    >
-      <RoleGuard roles={["CT", "PR", "TA"]}>
-        <ScoreboardView contestId={id} />
-      </RoleGuard>
-    </Suspense>
-  );
+export default function Page({ params }: { params: Promise<{ id: string }> }) {
+  return <Suspense fallback={<p>Đang tải kỳ thi…</p>}><ContestPage params={params} /></Suspense>;
 }

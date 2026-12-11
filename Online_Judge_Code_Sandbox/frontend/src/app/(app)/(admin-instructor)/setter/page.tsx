@@ -1,5 +1,9 @@
 "use client";
 
+import { APP_ENV } from "@/lib/config/env";
+import { LiveScreen } from "@/components/live/live-workspace";
+
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -57,6 +61,10 @@ const VISIBILITY_ICON: Record<ProblemVisibility, typeof Globe> = {
 };
 
 export default function SetterDashboardPage() {
+  return <DemoPage />;
+}
+
+function DemoPage() {
   return (
     <RoleGuard roles={["PS"]}>
       <SetterDashboardContent />

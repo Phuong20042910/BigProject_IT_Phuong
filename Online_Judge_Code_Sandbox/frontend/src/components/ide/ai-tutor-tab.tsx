@@ -21,7 +21,7 @@ const QUICK_PROMPTS = [
   "Cho em xin code đáp án",
 ] as const;
 
-function generateSocraticReply(question: string, problem: Problem, lastVerdict?: Verdict): { text: string; tag: string } {
+function generateSocraticReply(question: string, problem: Pick<Problem, "id" | "title" | "constraints" | "timeLimitMs" | "memoryLimitMb">, lastVerdict?: Verdict): { text: string; tag: string } {
   const q = question.toLowerCase();
 
   // Quy tắc Socratic số 1: TUYỆT ĐỐI KHÔNG đưa code lời giải hoàn chỉnh
@@ -71,7 +71,7 @@ export function AiTutorTab({
   contestMode,
   onSwitchToPractice,
 }: {
-  problem: Problem;
+  problem: Pick<Problem, "id" | "title" | "constraints" | "timeLimitMs" | "memoryLimitMb">;
   language: Language;
   code: string;
   lastVerdict?: Verdict;
@@ -89,6 +89,8 @@ export function AiTutorTab({
   const [input, setInput] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [quotaUsed, setQuotaUsed] = useState(4120);
+  const [simulate, setSimulate] = useState<"OK" | "ERROR" | "QUOTA">("OK");
+  const [issue, setIssue] = useState<{ message: string; prompt: string } | null>(null);
 
   const nextIdRef = useRef(2);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -136,6 +138,16 @@ export function AiTutorTab({
   const sendPrompt = (rawText: string) => {
     const trimmed = rawText.trim();
     if (!trimmed || isTyping) return;
+    setIssue(null);
+    if (simulate === "QUOTA" || quotaUsed >= 5000) {
+      setIssue({ message: "Tổ chức đã hết lượt AI Tutor.", prompt: trimmed });
+      return;
+    }
+    if (simulate === "ERROR") {
+      setIssue({ message: "Không nhận được phản hồi. Bạn có thể thử lại.", prompt: trimmed });
+      setSimulate("OK");
+      return;
+    }
 
     const userMsgId = nextIdRef.current++;
     setMessages((prev) => [...prev, { id: userMsgId, sender: "user", text: trimmed }]);
@@ -194,6 +206,13 @@ export function AiTutorTab({
         </div>
       </div>
 
+      <label className="mb-2 text-xs">Phản hồi mock <select value={simulate}
+        onChange={(event) => setSimulate(event.target.value as typeof simulate)}>
+        <option value="OK">Thành công</option><option value="ERROR">Lỗi kết nối một lần</option><option value="QUOTA">Hết quota</option>
+      </select></label>
+      {issue && <div role="alert" className="mb-2 text-sm text-warning">
+        {issue.message} <Button size="sm" onClick={() => sendPrompt(issue.prompt)}>Thử lại</Button>
+      </div>}
       {/* Khung hội thoại */}
       <div className="flex-1 space-y-3 overflow-y-auto rounded-xl border border-line bg-surface/60 p-3 max-h-[330px]">
         {messages.map((m) => (

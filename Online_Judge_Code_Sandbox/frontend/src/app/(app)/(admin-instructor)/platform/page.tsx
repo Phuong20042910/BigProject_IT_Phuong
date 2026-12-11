@@ -1,5 +1,9 @@
 "use client";
 
+import { APP_ENV } from "@/lib/config/env";
+import { LiveScreen } from "@/components/live/live-workspace";
+
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
@@ -66,6 +70,10 @@ const RECENT_EVENTS = [
 ];
 
 export default function PlatformAdminPage() {
+  return <DemoPage />;
+}
+
+function DemoPage() {
   const { toast } = useToast();
 
   const [workers, setWorkers] = useState<JudgeWorkerNode[]>(INITIAL_JUDGE_WORKERS);

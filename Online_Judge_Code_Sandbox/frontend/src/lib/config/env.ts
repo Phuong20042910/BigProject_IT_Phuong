@@ -1,10 +1,10 @@
 /* =========================================================
-   Cấu hình môi trường Frontend (Enterprise Feature Flags)
-   - NEXT_PUBLIC_DEMO_MODE="false" khi lên Production để ẩn toàn bộ nút giả lập
-   - NEXT_PUBLIC_API_URL trỏ về Backend API thật
+   Cấu hình môi trường Frontend
+   - Kết nối trực tiếp với Backend API qua NEXT_PUBLIC_API_URL
    ========================================================= */
 
 export const APP_ENV = {
-  API_BASE_URL: (process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001").replace(/\/$/, ""),
-  IS_DEMO_MODE: process.env.NEXT_PUBLIC_DEMO_MODE !== "false",
+  API_BASE_URL: process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:3001",
+  IS_DEMO_MODE: false,
+  USE_LIVE_API: true,
 } as const;

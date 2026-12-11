@@ -24,12 +24,14 @@ export function CandidateInspector({
   isDuplicateIp,
   duplicatePeerNames,
   onWarn,
+  actionsDisabled = false,
   onDisqualify,
 }: {
   candidate: ProctorCandidate;
   isDuplicateIp: boolean;
   duplicatePeerNames: string[];
   onWarn: (candidateId: string) => void;
+  actionsDisabled?: boolean;
   onDisqualify: (candidateId: string, reason: string) => void;
 }) {
   const [expandedPasteIds, setExpandedPasteIds] = useState<Record<string, boolean>>({
@@ -161,7 +163,7 @@ export function CandidateInspector({
             <Button
               variant="outline"
               size="sm"
-              disabled={isDisqualified}
+              disabled={isDisqualified || actionsDisabled}
               onClick={() => onWarn(candidate.id)}
               className="flex-1 border-warning/40 bg-warning/10 text-warning hover:border-warning hover:bg-warning/20"
             >
@@ -170,7 +172,7 @@ export function CandidateInspector({
             <Button
               variant="danger"
               size="sm"
-              disabled={isDisqualified}
+              disabled={isDisqualified || actionsDisabled}
               onClick={() => setConfirmingDq((v) => !v)}
               className="flex-1"
             >
@@ -178,7 +180,7 @@ export function CandidateInspector({
             </Button>
           </div>
 
-          {confirmingDq && !isDisqualified && (
+          {confirmingDq && !isDisqualified && !actionsDisabled && (
             <div className="animate-fade-in rounded-xl border border-danger/40 bg-danger/8 p-3">
               <div className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-danger">
                 <TriangleAlert className="size-3.5" />

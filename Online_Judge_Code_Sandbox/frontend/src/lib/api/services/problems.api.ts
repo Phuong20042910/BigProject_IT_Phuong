@@ -15,6 +15,7 @@ export interface AdminProblemDetailResponse {
   status: AdminProblemListItem["status"]; statement: string; inputDescription: string;
   outputDescription: string; constraints: string;
   isVerified: boolean;
+  reviewComment: string | null;
   referenceSolution: string | null; referenceLanguage: Language | null;
   author: { id: string; fullName: string; email: string } | null;
   testCases: { id: string; input: string; output: string; explanation: string | null; visibility: "SAMPLE" | "HIDDEN"; orderIndex: number; subtaskId: string | null }[];

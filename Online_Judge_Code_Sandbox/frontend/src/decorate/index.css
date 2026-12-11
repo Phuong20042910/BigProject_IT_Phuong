@@ -11,3 +11,5 @@
 @import "./base/animations.css";
 @import "./base/reset.css";
 @import "./components/forms.css";
+
+@import "./components/auth.css";
