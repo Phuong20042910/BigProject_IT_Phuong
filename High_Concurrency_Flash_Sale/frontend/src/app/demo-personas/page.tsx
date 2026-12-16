@@ -1,5 +1,8 @@
 "use client";
 
+import { demoOnly } from "@/lib/backend-api";
+import { notFound } from "next/navigation";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -20,6 +23,11 @@ import { DEMO_USERS } from "@/data/mock-data";
 import { cn } from "@/lib/utils";
 
 export default function LoginAndEkycPage() {
+  if (!demoOnly) notFound();
+  return <DemoPage />;
+}
+
+function DemoPage() {
   const router = useRouter();
   const { currentUser, switchUserPersona, verifyPhoneAndEkyc } = useFlash();
 

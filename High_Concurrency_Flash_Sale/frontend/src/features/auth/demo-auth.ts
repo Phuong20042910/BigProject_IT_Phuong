@@ -52,7 +52,7 @@ export function saveDemoProfileName(user: UserSession, name: string) {
 export function customerDestination(fallback: string) {
   const next = new URLSearchParams(window.location.search).get("next");
   if (next === CUSTOMER_DASHBOARD) return next;
-  if (next && /^(?:\/|\/events(?:\/[a-z0-9-]+)?|\/flash-sale|\/waiting-room|\/my-tickets(?:\/(?:profile|orders))?|\/checkout\/[a-z0-9-]+)$/i.test(next)) {
+  if (next && /^(?:\/|\/booking|\/events(?:\/[a-z0-9-]+)?|\/flash-sale|\/waiting-room|\/my-tickets(?:\/(?:profile|orders))?|\/checkout\/[a-z0-9-]+)$/i.test(next)) {
     return next;
   }
   return fallback;
@@ -65,8 +65,8 @@ export function canOpenDashboard(role: UserRole, dashboard: UserRole) {
 export function loginDestination(role: UserRole, fallback: string) {
   if (role === "CUSTOMER") return customerDestination(fallback);
   const next = new URLSearchParams(window.location.search).get("next");
-  if (next === "/checkin" || next === "/gate-scanner") return next;
+  if (next === "/booking" || next === "/checkin" || next === "/gate-scanner") return next;
   if (role === "GATEKEEPER" && next === "/checkin/profile") return next;
-  if (role === "ORGANIZER_ADMIN" && next && /^\/admin(?:\/(?:campaigns(?:\/new)?|profile|reconciliation|stress-test|webhooks))?$/.test(next)) return next;
+  if (role === "ORGANIZER_ADMIN" && next && /^\/admin(?:\/(?:events|campaigns(?:\/new)?|profile|reconciliation|stress-test|webhooks))?$/.test(next)) return next;
   return fallback;
 }

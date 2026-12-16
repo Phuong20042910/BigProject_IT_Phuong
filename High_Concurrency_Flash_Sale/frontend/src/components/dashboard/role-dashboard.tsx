@@ -1,5 +1,8 @@
 "use client";
 
+import { qaAvailable } from "@/lib/environment";
+import { demoOnly } from "@/lib/backend-api";
+
 import { useEffect, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -24,22 +27,26 @@ const DASHBOARDS = {
     title: "Quản trị sự kiện",
     icon: LayoutDashboard,
     items: [
-      { href: "/admin", label: "Tổng quan vận hành", icon: Activity },
-      { href: "/admin/campaigns", label: "Chiến dịch và voucher", icon: Tag },
-      { href: "/admin/campaigns/new", label: "Tạo chiến dịch", icon: Tag },
-      { href: "/admin/webhooks", label: "Webhook", icon: Activity },
-      { href: "/admin/reconciliation", label: "Đối soát giao dịch", icon: Scale },
-      { href: "/admin/stress-test", label: "Kiểm thử tải", icon: Gauge },
+      ...(demoOnly ? [{ href: "/admin", label: "Tổng quan vận hành", icon: Activity }] : []),
+      { href: "/admin/campaigns", label: demoOnly ? "Chiến dịch và voucher" : "Quản lý voucher", icon: Tag },
+      demoOnly
+        ? { href: "/admin/campaigns/new", label: "Tạo chiến dịch", icon: Tag }
+        : { href: "/admin/events", label: "Quản lý sự kiện", icon: Tag },
+      ...(demoOnly ? [
+        { href: "/admin/webhooks", label: "Webhook", icon: Activity },
+        { href: "/admin/reconciliation", label: "Đối soát giao dịch", icon: Scale },
+      ] : []),
+      ...(qaAvailable ? [{ href: "/admin/stress-test", label: "Kiểm thử tải", icon: Gauge }] : []),
     ],
   },
   GATEKEEPER: {
     title: "Soát vé tại cổng",
     icon: ShieldCheck,
-    items: [
+    items: demoOnly ? [
       { href: "/checkin#quet-ve", label: "Quét vé", icon: QrCode },
       { href: "/gate-scanner", label: "Máy quét vé", icon: QrCode },
       { href: "/checkin#danh-sach-ve", label: "Danh sách vé", icon: DoorOpen },
-    ],
+    ] : [{ href: "/booking#check-in", label: "Soát vé", icon: QrCode }],
   },
 } satisfies Record<UserRole, { title: string; icon: typeof Wallet; items: { href: string; label: string; icon: typeof Wallet }[] }>;
 

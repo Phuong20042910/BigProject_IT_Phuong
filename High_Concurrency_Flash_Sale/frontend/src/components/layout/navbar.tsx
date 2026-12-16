@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { PROFILE_ROUTES } from "@/features/auth/demo-auth";
 import { useFlash } from "@/context/flash-context";
+import { demoOnly } from "@/lib/backend-api";
 import { cn, formatCountdownMMSS, formatNumber } from "@/lib/utils";
 
 export function Navbar() {
@@ -42,7 +43,7 @@ export function Navbar() {
   const paidTicketsCount = customerOrders.filter((order) => order.status === "PAID").length;
   const isAdminRoute = pathname.startsWith("/admin");
   const isCheckinRoute = pathname.startsWith("/checkin");
-  const showTechTelemetry = isAdminRoute || simulationMode;
+  const showTechTelemetry = demoOnly && isAdminRoute && user?.role === "ORGANIZER_ADMIN";
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -79,18 +80,18 @@ export function Navbar() {
   const navItems = [
     { href: "/", label: "Trang chủ", icon: Sparkles },
     { href: "/events", label: "Sự kiện", icon: Ticket, hot: true },
-    { href: "/flash-sale", label: "Ưu đãi", icon: Flame, badge: "-70%" },
+    { href: "/flash-sale", label: "Ưu đãi", icon: Flame, badge: demoOnly ? "-70%" : undefined },
     { href: "/vouchers", label: "Voucher", icon: BadgeCheck },
-    { href: "/waiting-room", label: "Phòng chờ", icon: Users },
+    ...(demoOnly ? [{ href: "/waiting-room", label: "Phòng chờ", icon: Users }] : []),
     {
-      href: "/my-tickets",
+      href: demoOnly ? "/my-tickets" : "/booking#tickets",
       label: "Ví vé",
       icon: Timer,
-      count: customerOrders.length,
+      count: demoOnly ? customerOrders.length : undefined,
     },
     {
-      href: "/gate-scanner",
-      label: "Soát Vé QR",
+      href: demoOnly ? "/gate-scanner" : "/booking#check-in",
+      label: demoOnly ? "Soát vé QR" : "Soát vé",
       icon: QrCode,
     },
   ];
@@ -181,7 +182,7 @@ export function Navbar() {
 
       {/* Active 10-Minute Order Hold Sticky Alert Ribbon */}
       {pendingHold && !pathname.startsWith("/checkout") && (
-        <div className="border-b border-amber-400/30 bg-sale/8 backdrop-blur-xl">
+        <div className="border-b border-amber-400/30 bg-sale/8">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs sm:text-sm">
             <div className="flex items-center gap-2 font-medium">
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 font-mono text-xs font-black text-slate-950">
@@ -231,7 +232,7 @@ export function Navbar() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "relative flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-all",
+                    "relative flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold transition-colors",
                     active
                       ? "bg-accent/10 text-accent ring-1 ring-accent/25"
                       : "text-muted hover:bg-elevated/70 hover:text-fg"
@@ -261,7 +262,7 @@ export function Navbar() {
 
           {/* Right Controls: Theme Mode + Account + Role Portal */}
           <div className="flex items-center gap-2">
-            {simulationMode && (
+            {demoOnly && simulationMode && (
               <Link href="/demo-personas" className="rounded-lg border border-line px-2 py-2 text-xs font-bold">
                 eKYC demo
               </Link>
@@ -354,7 +355,11 @@ export function Navbar() {
 
       </div>
 
-      <nav aria-label="Điều hướng trên điện thoại" className="mobile-bottom-nav fixed inset-x-0 bottom-0 grid grid-cols-5 border-t border-line bg-surface xl:hidden">
+      <nav
+        aria-label="Điều hướng trên điện thoại"
+        className="mobile-bottom-nav fixed inset-x-0 bottom-0 grid border-t border-line bg-surface xl:hidden"
+        style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }}
+      >
         {navItems.map(({ href, label, icon: Icon }) => {
           const active = pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
           return (

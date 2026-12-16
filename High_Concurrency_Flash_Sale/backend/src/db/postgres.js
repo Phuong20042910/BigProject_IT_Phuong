@@ -23,7 +23,7 @@ function statement(query, sql) {
   };
 }
 
-export async function openPostgres(connectionString) {
+export async function openPostgres(connectionString, { seed = false } = {}) {
   const url = new URL(connectionString);
   if (url.protocol !== 'postgresql:' && url.protocol !== 'postgres:') {
     throw new Error('DATABASE_URL phải là địa chỉ PostgreSQL.');
@@ -80,7 +80,13 @@ export async function openPostgres(connectionString) {
         await db.exec(await readFile(businessSchema, 'utf8'));
         await db.prepare('INSERT INTO schema_migrations(name) VALUES (?)').run(migration);
       }
-      await seedDemo(db);
+      const invitationMigration = '002_account_invitations';
+      if (!(await db.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(invitationMigration))) {
+        const invitationDdl = await readFile(new URL('./schema.invitations.sql', import.meta.url), 'utf8');
+        await db.exec(invitationDdl.replace('organization_id TEXT NOT NULL', 'organization_id UUID NOT NULL'));
+        await db.prepare('INSERT INTO schema_migrations(name) VALUES (?)').run(invitationMigration);
+      }
+      if (seed) await seedDemo(db);
     });
   } catch (error) {
     await pool.end();

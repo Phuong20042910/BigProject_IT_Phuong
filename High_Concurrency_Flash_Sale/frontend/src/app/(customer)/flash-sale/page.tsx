@@ -1,5 +1,10 @@
 "use client";
 
+import { demoOnly } from "@/lib/backend-api";
+import { LivePromotions } from "@/features/vouchers/live-promotions";
+
+import { qaAvailable } from "@/lib/environment";
+
 import { useState } from "react";
 import Link from "next/link";
 import {
@@ -16,6 +21,10 @@ import { FlashSlotId } from "@/lib/types";
 import { cn, formatVND } from "@/lib/utils";
 
 export default function FlashSaleArenaPage() {
+  return demoOnly ? <DemoPage /> : <LivePromotions title="Ưu đãi" />;
+}
+
+function DemoPage() {
   const { deals, startHuntFlow, prewarmRedisStock } = useFlash();
   const [slot, setSlot] = useState<FlashSlotId | "ALL">("ALL");
   const [cat, setCat] = useState<string>("ALL");
@@ -61,13 +70,13 @@ export default function FlashSaleArenaPage() {
               trên Redis và trả về <code className="rounded bg-black/30 px-1.5 py-0.5 font-mono text-xs">HTTP 202 Accepted</code> chỉ sau 2ms!
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
-              <button
+              {qaAvailable && <button
                 onClick={prewarmRedisStock}
                 className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-black text-rose-600 shadow-lg hover:bg-amber-50"
               >
                 <RefreshCw className="size-4" />
                 Nạp Lại Tồn Kho Redis (Pre-warm Stock)
-              </button>
+              </button>}
               <span className="inline-flex items-center gap-1.5 rounded-xl bg-black/30 px-3.5 py-2.5 text-xs font-bold backdrop-blur-md">
                 <ShieldCheck className="size-4 text-success" />
                 Bảo vệ chống lặp đơn bằng Idempotency-Key

@@ -1,4 +1,8 @@
-/data/
-/.env
 /node_modules/
-
+/data/
+/coverage/
+/.env
+/.env.*
+!/.env.example
+*.local.pem
+*.log

@@ -1,5 +1,9 @@
 "use client";
 
+import { demoOnly } from "@/lib/backend-api";
+
+import { qaAvailable } from "@/lib/environment";
+
 import {
   Bot,
   Cpu,
@@ -47,6 +51,10 @@ const BLOCKED_IPS = [
 ];
 
 export default function AdminCampaignsAndResiliencePage() {
+  return demoOnly ? <DemoCampaigns /> : <VoucherManager />;
+}
+
+function DemoCampaigns() {
   const {
     events,
     telemetry,
@@ -112,7 +120,7 @@ export default function AdminCampaignsAndResiliencePage() {
             ))}
           </div>
 
-          <button
+          {qaAvailable && <button
             onClick={() => toggleFeatureDegradation()}
             className={cn(
               "w-full rounded-2xl py-3 text-xs font-black transition",
@@ -124,7 +132,7 @@ export default function AdminCampaignsAndResiliencePage() {
             {telemetry.featureDegradationActive
               ? "Khôi phục toàn bộ dịch vụ phụ (Normal Mode)"
               : "⚡ Kích Hoạt Hạ Tải Chủ Động Ngay (Kiểm chứng trên Trang Chủ)"}
-          </button>
+          </button>}
         </div>
 
         {/* Database Circuit Breaker */}
@@ -170,6 +178,7 @@ export default function AdminCampaignsAndResiliencePage() {
             ).map((c) => (
               <button
                 key={c.st}
+                disabled={!qaAvailable}
                 onClick={() => setCircuitBreakerState(c.st)}
                 className={cn(
                   "rounded-2xl border p-3.5 text-left transition",
@@ -184,11 +193,11 @@ export default function AdminCampaignsAndResiliencePage() {
             ))}
           </div>
 
-          <div className="rounded-2xl border border-line bg-elevated/40 p-3.5 text-xs text-muted">
+          {qaAvailable && <div className="rounded-2xl border border-line bg-elevated/40 p-3.5 text-xs text-muted">
             💡 <strong>Mẹo Demo:</strong> Hãy chuyển cầu chì sang <code>OPEN</code> rồi bấm{" "}
             <em>&ldquo;Săn Ngay&rdquo;</em> ở trang khách hàng để thấy API Gateway trả về{" "}
             <code>HTTP 503</code> tức thì!
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -204,13 +213,13 @@ export default function AdminCampaignsAndResiliencePage() {
               Nhật Ký Chặn Bot Gom Vé Chợ Đen ({formatNumber(telemetry.blockedBotRequests)} bị chặn)
             </h3>
           </div>
-          <button
+          {qaAvailable && <button
             onClick={prewarmRedisStock}
             className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs font-black text-white"
           >
             <RefreshCw className="size-3.5" />
             Pre-warm Toàn Bộ Kho Sự Kiện
-          </button>
+          </button>}
         </div>
 
         <div tabIndex={0} aria-label="Bảng nhật ký chống bot, có thể cuộn ngang" className="max-w-full overflow-x-auto overscroll-x-contain">

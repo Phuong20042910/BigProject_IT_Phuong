@@ -8,6 +8,10 @@ export function openDatabase(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000; PRAGMA journal_mode = WAL;');
   db.exec(readFileSync(new URL('./schema.sql', import.meta.url), 'utf8'));
+  if (!db.prepare('PRAGMA table_info(events)').all().some(column => column.name === 'organization_id')) {
+    db.exec('ALTER TABLE events ADD COLUMN organization_id TEXT REFERENCES organizations(id)');
+  }
+  db.exec(readFileSync(new URL('./schema.invitations.sql', import.meta.url), 'utf8'));
   return db;
 }
 
@@ -36,7 +40,7 @@ export function seedDemo(db) {
       ('demo-customer','minhanh@media.vn','0909123882','Nguyễn Minh Anh','CUSTOMER'),
       ('demo-manager','ops@flashstage.vn','0901888999','Quản trị demo','ORGANIZER_ADMIN'),
       ('demo-gate','gatekeeper@flashstage.vn','0912456789','Soát vé demo','GATEKEEPER') ON CONFLICT DO NOTHING;
-    INSERT INTO events VALUES
+    INSERT INTO events(id, title, starts_at) VALUES
       ('anh-trai-say-hi-encore','Anh Trai Say Hi — Super Encore','2026-12-20T19:00:00+07:00'),
       ('ravolution-cyber-2026','Ravolution Festival','2026-12-27T15:00:00+07:00') ON CONFLICT DO NOTHING;
     INSERT INTO inventory VALUES

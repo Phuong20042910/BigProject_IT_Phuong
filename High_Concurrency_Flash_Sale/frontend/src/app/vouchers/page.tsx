@@ -1,5 +1,8 @@
 "use client";
 
+import { demoOnly } from "@/lib/backend-api";
+import { LivePromotions } from "@/features/vouchers/live-promotions";
+
 import Link from "next/link";
 import {
   ArrowRight,
@@ -14,6 +17,10 @@ import { useFlash } from "@/context/flash-context";
 import { cn, formatVND } from "@/lib/utils";
 
 export default function GoldenVouchersPage() {
+  return demoOnly ? <DemoPage /> : <LivePromotions title="Voucher" />;
+}
+
+function DemoPage() {
   const { goldenVouchers: vouchers, claimedVouchers, claimVoucher, orders, user } = useFlash();
   const pendingOrder = orders.find((o) => o.status === "PENDING_PAYMENT" && o.customerId === user?.id);
 

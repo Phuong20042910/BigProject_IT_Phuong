@@ -1,5 +1,7 @@
 "use client";
 
+import { qaAvailable } from "@/lib/environment";
+
 import Link from "next/link";
 import {
   Activity,
@@ -101,14 +103,14 @@ export default function AdminWarRoomPage() {
               Sơ Đồ Luồng Xử Lý Chịu Tải Cao Đang Hoạt Động Trực Tuyến
             </h2>
           </div>
-          <Link
+          {qaAvailable && <Link
             href="/admin/stress-test"
             className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-black text-white"
           >
             <Flame className="size-4" />
             Bắn Tải 20.000 VU Bằng k6
             <ArrowRight className="size-3.5" />
-          </Link>
+          </Link>}
         </div>
 
         {/* SVG Pipeline with Flowing Animated Packets */}
@@ -230,13 +232,13 @@ export default function AdminWarRoomPage() {
                 {totalRedisDealStock} · Đơn phát sinh: {orders.length}
               </p>
             </div>
-            <button
+            {qaAvailable && <button
               onClick={prewarmRedisStock}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500/20 px-3.5 py-2 text-xs font-bold text-success ring-1 ring-emerald-400/30 hover:bg-emerald-500/30"
             >
               <RefreshCw className="size-3.5" />
               Pre-warm Redis
-            </button>
+            </button>}
           </div>
 
           <div className="space-y-3">

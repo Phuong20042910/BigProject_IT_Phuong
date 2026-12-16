@@ -6,7 +6,15 @@
         "node": ">=22.13"
     },
     "scripts": {
-        "start": "node --env-file-if-exists=.env src/server.js",
+        "start": "node --env-file-if-exists=../.env src/server.js",
+        "start:dev": "node --env-file-if-exists=../.env src/run-profile.js development server",
+        "start:test": "node --env-file-if-exists=../.env src/run-profile.js test server",
+        "start:prod": "node --env-file-if-exists=../.env src/run-profile.js production server",
+        "setup:manager": "node --env-file-if-exists=../.env src/open-manager-registration.js",
+        "seed:events": "node --env-file-if-exists=../.env src/seed-events.js",
+        "provision-operator": "node --env-file-if-exists=../.env src/provision-operator.js",
+        "provision-operator:test": "node --env-file-if-exists=../.env src/run-profile.js test provision-operator",
+        "provision-operator:prod": "node --env-file-if-exists=../.env src/run-profile.js production provision-operator",
         "test": "node --test"
     },
     "dependencies": {
