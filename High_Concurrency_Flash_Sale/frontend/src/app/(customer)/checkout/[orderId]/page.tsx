@@ -1,5 +1,7 @@
 "use client";
 
+import { qaAvailable } from "@/lib/environment";
+
 import { use, useState } from "react";
 import Link from "next/link";
 import {
@@ -191,14 +193,14 @@ export default function CheckoutOrderPage({
               </div>
             </div>
 
-            <button
+            {qaAvailable && <button
               onClick={() => forceExpireOrderHold(order.id)}
               className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3.5 py-2.5 text-xs font-bold text-danger hover:bg-rose-500/25"
               title="Dùng để chứng minh Luồng 5.4: Tự động hủy đơn & hoàn kho Redis khi hết 10 phút"
             >
               <FastForward className="size-4" />
               ⏩ Tua Nhanh Hết 10 Phút (Test Hoàn Kho)
-            </button>
+            </button>}
           </div>
         </div>
       )}
@@ -505,7 +507,7 @@ export default function CheckoutOrderPage({
                   {order.duplicateAttemptsBlocked} lần
                 </strong>
               </div>
-              {!isExpired && (
+              {qaAvailable && !isExpired && (
                 <button
                   onClick={() => simulateDuplicatePaymentSpam(order.id)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-500/20 px-4 py-2.5 text-xs font-bold text-accent hover:bg-cyan-500/30"

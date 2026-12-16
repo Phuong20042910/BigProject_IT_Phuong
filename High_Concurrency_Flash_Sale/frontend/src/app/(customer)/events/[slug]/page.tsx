@@ -20,6 +20,8 @@ import { useFlash } from "@/context/flash-context";
 import { InteractiveStadiumMap } from "@/features/events/interactive-stadium-map";
 import { SeatPickerMatrix } from "@/features/events/seat-picker-matrix";
 import { cn, formatNumber, formatVND } from "@/lib/utils";
+import { demoOnly } from "@/lib/backend-api";
+import { LiveEventDetail } from "@/features/events/live-event-detail";
 
 export default function EventDetailPage({
   params,
@@ -27,6 +29,10 @@ export default function EventDetailPage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = use(params);
+  return demoOnly ? <DemoEventDetail slug={slug} /> : <LiveEventDetail key={slug} id={slug} />;
+}
+
+function DemoEventDetail({ slug }: { slug: string }) {
   const {
     events,
     remindedIds,
@@ -295,7 +301,7 @@ export default function EventDetailPage({
             {/* Selected Specific Seats Display */}
             {selectedSeats.length > 0 && (
               <div className="rounded-2xl border border-emerald-400/35 bg-emerald-500/10 p-3 space-y-1.5">
-                <div className="text-[11px] font-bold text-emerald-300">
+                <div className="text-[11px] font-bold text-success">
                   Ghế ngồi cụ thể đã chọn trên Ma trận:
                 </div>
                 <div className="flex flex-wrap gap-1.5">

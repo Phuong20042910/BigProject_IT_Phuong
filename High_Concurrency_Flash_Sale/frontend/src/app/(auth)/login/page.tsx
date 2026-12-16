@@ -3,11 +3,14 @@
 import { findDemoCustomer, findDemoCustomersByEmail, normalizeDemoPhone, CUSTOMER_DASHBOARD, DEMO_CUSTOMER_EMAIL, DEMO_CUSTOMER_ID, DEMO_CUSTOMER_PHONE, DEMO_OTP, loginDestination } from "@/features/auth/demo-auth";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, LogOut, UserCheck } from "lucide-react";
+import { CheckCircle2, LogOut, Mail, UserCheck } from "lucide-react";
 import { AuthForm, PhoneOtpFields } from "@/features/auth/auth-form";
+import { AuthField, PasswordField } from "@/features/auth/auth-fields";
+import { useAuthValidation } from "@/features/auth/use-auth-validation";
 import { useFlash } from "@/context/flash-context";
 import type { UserRole, UserSession } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { backendRequest, demoOnly, toUserSession, type AuthResponse } from "@/lib/backend-api";
 
 const ROLE_PRESETS: {
   role: UserRole;
@@ -49,6 +52,8 @@ export default function LoginPage() {
 
   const [phone, setPhone] = useState(user?.phone || "");
   const [challenge, setChallenge] = useState<{ account: UserSession; redirect: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const validation = useAuthValidation();
   const [error, setError] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [selectedRole, setSelectedRole] = useState<UserRole>(user?.role || "CUSTOMER");
@@ -101,8 +106,32 @@ export default function LoginPage() {
     setOtpCode("");
   }
 
-  function handleLogin(event: React.FormEvent<HTMLFormElement>) {
+  async function handleLogin(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
+    if (!demoOnly) {
+      setError("");
+      if (!validation.validate(event.currentTarget)) return;
+      const form = new FormData(event.currentTarget);
+      const email = String(form.get("email") ?? "").trim();
+      const password = String(form.get("password") ?? "");
+      setError("");
+      setBusy(true);
+      try {
+        const { user: apiUser, token } = await backendRequest<AuthResponse>("/api/auth/login", {
+          method: "POST", body: { email, password },
+        });
+        const session = toUserSession(apiUser);
+        const destination = session.role === "ORGANIZER_ADMIN" ? "/admin" : "/booking";
+        loginUser(session, token);
+        router.push(loginDestination(session.role, destination));
+      } catch (error) {
+        setError(error instanceof Error ? error.message : "Đăng nhập thất bại.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     if (!challenge || otpCode.trim() !== DEMO_OTP) {
       setError("Hãy yêu cầu OTP và nhập đúng mã demo.");
       return;
@@ -115,13 +144,15 @@ export default function LoginPage() {
   return (
     <AuthForm
       title="Đăng nhập"
-      description="Dùng email hoặc số điện thoại đã đăng ký."
+      description={demoOnly ? "Dùng email hoặc số điện thoại đã đăng ký." : "Dùng email và mật khẩu của tài khoản FlashStage."}
       onSubmit={handleLogin}
       submitLabel="Đăng nhập"
       switchPrompt="Chưa có tài khoản?"
       switchHref="/register"
       switchLabel="Đăng ký khách hàng"
       error={error}
+      busy={busy}
+      validation={demoOnly ? undefined : validation.handlers}
     >
       {user && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/25 bg-success/8 p-3 text-sm">
@@ -142,7 +173,7 @@ export default function LoginPage() {
           </button>
         </div>
       )}
-      <PhoneOtpFields
+      {demoOnly ? <PhoneOtpFields
         allowEmail
         phone={phone}
         otp={otpCode}
@@ -156,8 +187,11 @@ export default function LoginPage() {
         }}
         onOtpChange={setOtpCode}
         onSendOtp={handleSendOtp}
-      />
-      <details className="rounded-xl border border-line bg-bg p-3 text-sm">
+      /> : <>
+        <AuthField label="Email" icon={Mail} name="email" type="email" autoComplete="username" defaultValue={user?.email} required maxLength={254} error={validation.errors.email} />
+        <PasswordField error={validation.errors.password} />
+      </>}
+      {demoOnly && <details className="rounded-xl border border-line bg-bg p-3 text-sm">
         <summary className="cursor-pointer font-semibold text-fg">Tài khoản mẫu để kiểm thử</summary>
         <div className="mt-3 grid gap-2">
           {ROLE_PRESETS.map((item) => {
@@ -185,7 +219,7 @@ export default function LoginPage() {
             );
           })}
         </div>
-      </details>
+      </details>}
     </AuthForm>
   );
 }

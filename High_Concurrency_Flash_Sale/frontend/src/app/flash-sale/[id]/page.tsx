@@ -142,7 +142,7 @@ export default function FlashDealDetailPage({
                 </div>
                 <Link
                   href="/vouchers"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-black text-slate-950 shadow"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-offer/40 bg-surface px-3.5 py-2 text-xs font-black text-offer hover:bg-elevated"
                 >
                   <Gift className="size-4" />
                   Áp thêm Voucher -500K / -1M
@@ -228,7 +228,7 @@ export default function FlashDealDetailPage({
                 "flex w-full items-center justify-center gap-2 rounded-2xl py-4 font-display text-base font-black transition",
                 soldOut
                   ? "cursor-not-allowed bg-elevated text-subtle"
-                  : "btn-shimmer bg-gradient-to-r from-[#ff2e55] via-[#ff6b2c] to-[#ffb800] text-white shadow-xl shadow-rose-500/30 hover:scale-[1.01]"
+                  : "bg-sale text-white shadow-lg hover:scale-[1.01]"
               )}
             >
               <Zap className="size-5 fill-current" />

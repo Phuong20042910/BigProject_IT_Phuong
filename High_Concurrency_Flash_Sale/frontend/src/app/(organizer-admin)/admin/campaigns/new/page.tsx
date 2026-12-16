@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { redirect, useRouter } from "next/navigation";
 import {
   Database,
   Flame,
@@ -14,8 +14,14 @@ import {
 import { useFlash } from "@/context/flash-context";
 import { FlashDealItem } from "@/lib/types";
 import { cn, formatVND } from "@/lib/utils";
+import { demoOnly } from "@/lib/backend-api";
 
 export default function NewCampaignWizardPage() {
+  if (!demoOnly) redirect("/admin/events");
+  return <DemoCampaignWizardPage />;
+}
+
+function DemoCampaignWizardPage() {
   const router = useRouter();
   const { createNewConcertCampaign, createNewFlashDeal } = useFlash();
 

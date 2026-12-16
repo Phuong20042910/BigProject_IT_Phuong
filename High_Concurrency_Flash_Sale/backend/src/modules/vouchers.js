@@ -32,7 +32,7 @@ export async function publishVoucher(db, code, published) {
 
 export async function quoteVoucher(db, code, total, now) {
   const voucher = await db.prepare('SELECT * FROM vouchers WHERE code = ?').get(requiredText(code, 'Mã voucher', 20).toUpperCase());
-  if (!voucher || voucher.used >= voucher.max_uses || (voucher.expires_at !== null && voucher.expires_at <= now) || total < voucher.minimum) {
+  if (!voucher || !voucher.published || voucher.used >= voucher.max_uses || (voucher.expires_at !== null && voucher.expires_at <= now) || total < voucher.minimum) {
     throw new HttpError(409, 'Voucher không còn lượt, hết hạn hoặc đơn chưa đủ điều kiện.');
   }
   return { code: voucher.code, discount: Math.min(total, voucher.discount) };

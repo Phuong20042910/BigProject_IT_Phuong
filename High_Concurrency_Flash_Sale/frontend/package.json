@@ -3,9 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev --port 3005",
-    "build": "next build",
-    "start": "next start --port 3005",
+    "dev": "node scripts/next-profile.cjs development dev --port 3005",
+    "build": "node scripts/next-profile.cjs production build --webpack",
+    "start": "node scripts/next-profile.cjs production start --port 3005",
+    "build:test": "node scripts/next-profile.cjs test build --webpack",
+    "start:test": "node scripts/next-profile.cjs test start --port 3006",
     "lint": "eslint"
   },
   "dependencies": {

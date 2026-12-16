@@ -1,8 +1,9 @@
 "use client";
 
+import { demoOnly } from "@/lib/backend-api";
+
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
@@ -66,7 +67,6 @@ export function ToastStack() {
 
 export function LiveChaosControlBar() {
   const [open, setOpen] = useState(false);
-  const pathname = usePathname();
   const {
     simulationMode,
     telemetry,
@@ -76,7 +76,7 @@ export function LiveChaosControlBar() {
     prewarmRedisStock,
   } = useFlash();
 
-  if (!simulationMode && !pathname.startsWith("/admin")) {
+  if (!simulationMode) {
     return null;
   }
 
@@ -231,8 +231,6 @@ export function LiveChaosControlBar() {
 }
 
 export function Footer() {
-  const { simulationMode, toggleSimulationMode } = useFlash();
-
   return (
     <footer className="mt-20 border-t border-line bg-bg-secondary/80">
       <div className="mx-auto max-w-7xl px-4 py-12">
@@ -247,24 +245,8 @@ export function Footer() {
               </span>
             </div>
             <p className="mt-3 max-w-lg text-sm leading-relaxed text-muted">
-              Nền tảng phát hành vé sự kiện âm nhạc, chương trình truyền hình & chiến dịch Flash Sale
-              quy mô doanh nghiệp. Bảo vệ định danh chống đầu cơ vé, xuất hóa đơn VAT và kiểm soát
-              check-in thời gian thực.
+              Khám phá lịch concert, xem thông tin vé và soát vé sự kiện trên FlashStage.
             </p>
-            <div className="mt-4 flex flex-wrap gap-2 text-xs">
-              <span className="rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 font-semibold text-success">
-                ✓ Vé Chính Hãng 100%
-              </span>
-              <span className="rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3 py-1 font-semibold text-accent">
-                ✓ QR Động Chống Phe Vé
-              </span>
-              <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 font-semibold text-warning">
-                ✓ Xuất Hóa Đơn VAT
-              </span>
-              <span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-500/10 px-3 py-1 font-semibold text-accent">
-                ✓ Hoàn Tiền Tự Động
-              </span>
-            </div>
           </div>
 
           <div>
@@ -279,7 +261,7 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/flash-sale" className="hover:text-fg">
-                  Ưu đãi Flash Sale giờ vàng
+                  Ưu đãi
                 </Link>
               </li>
               <li>
@@ -289,7 +271,7 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/login" className="hover:text-fg">
-                  Tài khoản & Xác thực OTP
+                  Tài khoản FlashStage
                 </Link>
               </li>
             </ul>
@@ -312,33 +294,20 @@ export function Footer() {
               </li>
               <li>
                 <Link href="/admin/campaigns" className="hover:text-fg">
-                  Quản lý Chiến dịch & Pool vé
+                  Quản lý voucher
                 </Link>
               </li>
-              <li>
+              {demoOnly && <li>
                 <Link href="/admin/reconciliation" className="hover:text-fg">
                   Đối soát Tài chính & Hoàn tiền
                 </Link>
-              </li>
+              </li>}
             </ul>
           </div>
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-6 text-xs text-subtle">
           <span>© 2026 FlashStage Media Corporation. All rights reserved.</span>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => toggleSimulationMode()}
-              className={cn(
-                "rounded-full border px-3 py-1 font-mono text-[11px] font-semibold transition",
-                simulationMode
-                  ? "border-amber-400/50 bg-amber-500/15 text-warning"
-                  : "border-line bg-elevated/40 text-muted hover:text-fg"
-              )}
-            >
-              {simulationMode ? "QA Simulation: ON" : "QA Simulation: OFF"}
-            </button>
-          </div>
         </div>
       </div>
     </footer>

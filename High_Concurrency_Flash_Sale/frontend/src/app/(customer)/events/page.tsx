@@ -16,6 +16,8 @@ import {
 import { useFlash } from "@/context/flash-context";
 import { EventCategory } from "@/lib/types";
 import { cn, formatNumber, formatVND } from "@/lib/utils";
+import { demoOnly } from "@/lib/backend-api";
+import { LiveEventsCatalog } from "@/features/events/live-events-catalog";
 
 const CATEGORIES: { id: "ALL" | EventCategory; label: string }[] = [
   { id: "ALL", label: "Tất cả sự kiện" },
@@ -26,6 +28,10 @@ const CATEGORIES: { id: "ALL" | EventCategory; label: string }[] = [
 ];
 
 export default function EventsCatalogPage() {
+  return demoOnly ? <DemoEventsCatalogPage /> : <LiveEventsCatalog />;
+}
+
+function DemoEventsCatalogPage() {
   const { events, startHuntFlow } = useFlash();
   const [cat, setCat] = useState<"ALL" | EventCategory>("ALL");
   const [city, setCity] = useState<string>("ALL");
