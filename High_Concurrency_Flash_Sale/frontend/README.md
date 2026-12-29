@@ -2,6 +2,10 @@
 
 FlashStage là bản demo frontend của đề tài **High-Concurrency Flash Sale & Ticketing**, dùng Next.js App Router, React, TypeScript và Tailwind CSS. Ba vai trò demo là khách hàng, quản trị sự kiện và nhân viên soát vé. Các trang công khai mở được khi chưa đăng nhập.
 
+Tra [bản đồ mã nguồn frontend](MA_NGUON.md) để mở từng file theo route, tính năng, context hoặc dữ liệu mẫu.
+
+Xem [Hướng dẫn đọc mã nguồn frontend](GIAI_THICH_SOURCE_CODE_FE.md) để lần theo luồng từ nút bấm đến state, hiểu cách phối màu và đối chiếu với API hiện có.
+
 ## Chạy dự án
 
 Từ thư mục gốc FlashStage, chạy:
@@ -12,21 +16,43 @@ npm ci
 npm run dev
 ```
 
-Mở [FlashStage tại cổng 3005](http://localhost:3005).
+Để chạy local, mở terminal khác ở `backend`, chạy `npm ci` và `npm run start:dev`. Mở [FlashStage tại cổng 3005](http://localhost:3005) để đăng ký hoặc đăng nhập bằng email và mật khẩu. Mật khẩu đăng ký cần ít nhất 8 ký tự. URL API dev lấy từ `NEXT_PUBLIC_DEV_API_URL` trong file `.env` ở thư mục gốc.
+
+Tại `/booking`, khách hàng có thể giữ chỗ và kiểm tra voucher. Backend mặc định chưa có cổng thanh toán. Phiên frontend giữ trong bộ nhớ của tab, nên tải lại trang sẽ yêu cầu đăng nhập lại. [Thông tin API backend](../backend/README.md)
+
+Để chạy riêng frontend với tài khoản và dữ liệu mô phỏng, đặt `NEXT_PUBLIC_FLASHSTAGE_DEMO=true` trong file `.env` ở thư mục gốc. Các hướng dẫn thử màn hình mô phỏng bên dưới dùng chế độ này.
 
 ```bash
 npx next typegen
 npx tsc --noEmit --incremental false
 ```
 
-Hai lệnh trên kiểm tra route và TypeScript. Bảng Benchmark trên giao diện hiển thị dữ liệu mô phỏng. Kết quả chịu tải thực tế cần đo bằng k6 khi đã có backend.
+Hai lệnh trên kiểm tra route và TypeScript. Bảng Benchmark trên giao diện hiển thị dữ liệu mô phỏng. Kết quả chịu tải thực tế cần được đo riêng trên hệ thống đã tích hợp.
+
+## Môi trường và quyền sử dụng QA
+
+Chạy các lệnh trong hai terminal riêng, một tại `frontend` và một tại `backend`. Hai bên đọc chung file `.env` ở thư mục gốc. Có thể tạo file từ [mẫu chung](../.env.example). Lệnh frontend chỉ chuyển cấu hình công khai cần thiết sang Next.js.
+
+| Môi trường | Trong `frontend` | Trong `backend` |
+|---|---|---|
+| Development | `npm run dev` mở cổng 3005. | `npm run start:dev` mở cổng 4000 và dùng URL dev hoặc SQLite. |
+| Test | `npm run build:test`, rồi `npm run start:test` mở cổng 3006. | `npm run start:test` mở cổng 4001 và dùng URL test hoặc SQLite. |
+| Production | `npm run build`, rồi `npm start`. Khi triển khai, điền `NEXT_PUBLIC_API_URL` trong file `.env` chung. | `npm run start:prod` đọc `DATABASE_URL` từ file `.env` chung. |
+
+Nút **Mô phỏng QA** nằm trong **Quản trị → Kiểm thử tải** ở development và test. Production ẩn mục này và khóa thao tác QA. Bản build test nằm trong `.next-test`, còn production nằm trong `.next`. Cần build lại khi đổi URL API của bản đã build. [Cấu hình backend](../backend/README.md)
 
 ## Màn hình theo vai trò
+
+Trong chế độ kết nối API, [Sự kiện](http://localhost:3005/events) đọc danh mục backend và lọc qua tham số `year`. Trang chi tiết đọc hạng vé theo ID sự kiện. **Quản trị → Quản lý sự kiện** tại `/admin/events` cho phép Manager chọn tổ chức được cấp quyền, tạo sự kiện cùng hạng GA/VIP và sửa thông tin lịch diễn. Các thao tác quản trị dùng token đăng nhập và quyền tổ chức do backend kiểm tra.
+
+Chạy `npm run setup:manager` trong thư mục backend để mở phiên đăng ký riêng. Chọn **Manager đầu tiên**, điền thông tin đăng ký và tên tổ chức.
+
+Mục **Sự kiện đang mở bán** trên trang chủ dùng cùng API danh mục và giới thiệu tối đa bốn sự kiện sắp diễn ra còn vé.
 
 | Đối tượng | Route | Nội dung |
 |---|---|---|
 | Khách vãng lai | `/`, `/events`, `/events/[slug]`, `/flash-sale`, `/waiting-room` | Trang chủ, voucher công khai, danh mục và chi tiết sự kiện, sơ đồ khu vực vé, flash sale và phòng chờ demo. |
-| Tài khoản | `/login`, `/register` | Đăng nhập bằng email hoặc số điện thoại. Đăng ký tài khoản khách hàng bằng họ tên, email, số điện thoại và OTP demo. |
+| Tài khoản | `/login`, `/register` | Đăng nhập bằng email và mật khẩu. Đăng ký bằng họ tên, email, số điện thoại và mật khẩu. Chế độ mô phỏng frontend dùng OTP. |
 | Khách hàng | `/customer/dashboard`, `/my-tickets`, `/my-tickets/orders`, `/my-tickets/profile`, `/checkout/[orderId]` | Tổng quan, vé QR demo, đơn hàng, hồ sơ, giữ chỗ và thanh toán. |
 | Quản trị sự kiện | `/admin`, `/admin/campaigns`, `/admin/reconciliation`, `/admin/stress-test`, `/admin/profile` | Tổng quan vận hành, chiến dịch và voucher, mô phỏng đối soát, kiểm thử tải và hồ sơ. |
 | Nhân viên soát vé | `/checkin`, `/checkin/profile` | Chọn cổng, nhập mã đơn demo, xem kết quả quét và hồ sơ. |
@@ -51,18 +77,20 @@ Các Route Group nằm trong `src/app`. Dashboard dùng [sidebar theo vai trò](
 
 ## Frontend đã đủ đến đâu?
 
-**Đủ để trình bày các luồng chính của bản demo ba vai trò.** Đặc tả doanh nghiệp có tám luồng đích với các phần triển khai còn thiếu. [Đặc tả nghiệp vụ](../dac_ta_nghiep_vu_va_luong_chay_doanh_nghiep.md)
+**Tiến độ tích hợp frontend theo đặc tả doanh nghiệp là 4/8 điểm (50%).** Tám luồng có trọng số bằng nhau. Luồng đạt phạm vi đánh giá được 1 điểm. Luồng có một phần chạy qua API được 0,5 điểm. Luồng chỉ có mô phỏng được 0 điểm. Tỷ lệ này là ước lượng phạm vi tích hợp, tách biệt với kết quả build và kiểm thử. [Đặc tả nghiệp vụ](../dac_ta_nghiep_vu_va_luong_chay_doanh_nghiep.md)
 
-| Luồng theo đặc tả | Hiện có trên frontend | Còn thiếu so với đặc tả |
-|---|---|---|
-| 1. Xác thực và phân quyền | Đăng ký, đăng nhập OTP cố định, hồ sơ và điều hướng theo ba vai trò | OTP thật, phiên xác thực và kiểm tra quyền phía server. Vai trò đối tác chưa có portal riêng, các chức năng vận hành và kế toán dùng chung quyền quản trị demo. |
-| 2. Chuẩn bị sự kiện và kho | Danh mục, sơ đồ khu vé, tồn mẫu và nút mô phỏng làm nóng kho | Màn hình tạo sự kiện `/admin/events`, cấu hình sơ đồ, cấu hình các pool độc lập và nạp kho vào Redis thật. |
-| 3. Săn vé | Chọn khu hoặc deal, chọn số lượng, kiểm tra quota, hộp thoại anti-bot, hàng đợi và tạo đơn giữ chỗ demo | Turnstile, queue token, Redis Lua và worker tạo đơn. |
-| 4. Checkout | Đồng hồ, thông tin người tham dự, voucher, form VAT và xác nhận thanh toán demo | Đồng bộ giờ server, tích hợp cổng thanh toán, xử lý IPN và idempotency phía server. |
-| 5. Hủy và hết hạn | Có nút hủy, hết hạn theo đồng hồ trình duyệt và hoàn tồn demo | Worker xử lý hết hạn kể cả khi khách đóng trình duyệt, cập nhật kho và đơn đồng bộ trên server. |
-| 6. Vé và chuyển nhượng | Ví vé, hình QR mô phỏng đổi mỗi 30 giây, thao tác chuyển nhượng | QR TOTP ký số, xác thực người nhận, thu hồi vé cũ và phát hành vé mới. |
-| 7. Check-in | Chọn cổng, nhập mã đơn, xem kết quả và cảnh báo đã check-in | Đọc QR từ thiết bị, kiểm tra chữ ký và chống quét trùng giữa nhiều cổng bằng cập nhật nguyên tử. |
-| 8. Đối soát và vận hành | War Room, đối soát giao dịch mẫu, nút mô phỏng circuit breaker và biểu đồ benchmark | Đối soát ba nguồn dữ liệu thật, hoàn tiền qua gateway, giám sát hệ thống và chạy tải bằng k6. |
+| Luồng | Hiện trạng | Điểm |
+|---|---|---:|
+| 1. Tài khoản và phân quyền | Email, mật khẩu, hồ sơ và điều hướng theo vai trò dùng API. Gửi và kích hoạt lời mời chưa có màn hình FE. | 0,5 |
+| 2. Sự kiện và kho | Danh mục lọc theo năm, chi tiết và tồn hạng vé dùng API. Manager tạo và sửa sự kiện theo tổ chức. Sơ đồ ghế, pool kho chuyên biệt và voucher quản trị còn ở luồng mô phỏng. | 0,5 |
+| 3. Săn vé | `/booking` giữ vé theo tồn và quota phía server. Hàng chờ, anti-bot và Flash Sale sản phẩm còn mô phỏng. | 0,5 |
+| 4. Checkout | Có xem trước voucher từ API. Nút thanh toán trong `/booking` vẫn gọi endpoint demo, vốn chỉ tồn tại ở backend demo. | 0,5 |
+| 5. Hủy và hết hạn | Khách có thể hủy giữ chỗ và làm mới danh sách để xem trạng thái từ backend. Hoàn tồn và hết hạn do server xử lý. | 1 |
+| 6. Vé và chuyển nhượng | `/booking` đọc vé qua API. QR động và chuyển nhượng ở ví vé cũ vẫn mô phỏng. | 0,5 |
+| 7. Soát vé | `/booking` gửi mã vé và cổng cho API. Quét QR bằng thiết bị chưa nối vào luồng này. | 0,5 |
+| 8. Đối soát và vận hành | War Room, benchmark, webhook và đối soát hiển thị dữ liệu mô phỏng. | 0 |
+
+Kiểm tra sau đợt tách file đạt TypeScript và build frontend production bằng Webpack. Việc tích hợp cổng thanh toán, kiểm thử trên trình duyệt và đo tải thực tế là các mốc riêng.
 
 ## Cấu trúc thư mục
 
@@ -94,7 +122,7 @@ Mở file cột giữa, tìm tên hàm ở cột cuối bằng Ctrl+F. Khi thấ
 
 ### API và dòng ghi database theo thiết kế
 
-Frontend hiện gọi các hàm TypeScript trong FlashProvider. Repository hiện chưa có API nghiệp vụ, worker hay câu lệnh PostgreSQL đang chạy để trỏ tới. Các endpoint dưới đây lấy từ [đặc tả nghiệp vụ](../dac_ta_nghiep_vu_va_luong_chay_doanh_nghiep.md), còn tên bảng lấy từ [schema đề xuất](../thiet_ke_doanh_nghiep_truyen_thong.md).
+Luồng đặt vé dùng [trang booking](src/app/%28customer%29/booking/page.tsx) và [client HTTP](src/lib/backend-api.ts). Các màn hình mô phỏng vẫn dùng FlashProvider. Xem [bảng đối chiếu API backend](../backend/API_BACKEND_VA_FRONTEND.md). Bảng dưới mô tả kiến trúc đích theo [đặc tả nghiệp vụ](../dac_ta_nghiep_vu_va_luong_chay_doanh_nghiep.md) và [schema thiết kế](../thiet_ke_doanh_nghiep_truyen_thong.md).
 
 | Nghiệp vụ | API hoặc thành phần trong thiết kế | Nơi ghi theo thiết kế |
 |---|---|---|
@@ -123,11 +151,11 @@ WHERE id = $1 AND status = 'UNUSED';
 
 Dữ liệu demo dùng chung qua FlashProvider trong cùng tab. Tải lại trang khởi tạo lại voucher và đơn mẫu. Để kiểm tra hết lượt, tạo mã giới hạn 1 lượt và thanh toán một đơn bằng mã đó.
 
-| Thao tác | Source thực thi trong demo | API đề xuất khi làm backend |
+| Thao tác | Source thực thi trong frontend | API backend đã triển khai |
 |---|---|---|
 | Tạo voucher | `voucher-manager.tsx` → `createVoucher` → `setVouchers` | `POST /api/admin/vouchers`. Ghi bảng `vouchers`, kiểm tra mã duy nhất, mức giảm, đơn tối thiểu, số lượt và hạn dùng. |
-| Xuất bản hoặc ẩn | `setVoucherPublished` → `setVouchers` | `PATCH /api/admin/vouchers/{id}/publication`. Kiểm tra quyền quản trị và ghi trạng thái quảng bá, tiêu đề và thời gian công bố. |
-| Hiện dải ưu đãi | `voucher-strip.tsx` lọc mã đã xuất bản, còn hạn, còn lượt | `GET /api/promotions?placement=home`. Chỉ trả các mục khách có thể xem. |
-| Áp dụng và chốt đơn | `handleApplyVoucher` xem trước; `completePayment` gọi lại `quoteVoucher` rồi cập nhật đơn | `POST /api/orders/{id}/voucher/quote` có thể trả mức giảm dự kiến. Backend chốt lại điều kiện, số tiền và lượt dùng ở bước thanh toán, đồng thời ghi mã và số tiền giảm vào đơn. |
+| Xuất bản hoặc ẩn | `setVoucherPublished` → `setVouchers` | `PATCH /api/admin/vouchers/{code}/publication` cập nhật trạng thái quảng bá. |
+| Hiện dải ưu đãi | `voucher-strip.tsx` lọc mã đã xuất bản, còn hạn, còn lượt | `GET /api/promotions` trả các mã đã xuất bản và còn hiệu lực. |
+| Áp dụng và chốt đơn | `handleApplyVoucher` xem trước, sau đó `completePayment` gọi lại `quoteVoucher` rồi cập nhật đơn | `POST /api/orders/{id}/voucher/quote` trả mức giảm dự kiến. `POST /api/orders/{id}/pay-demo` kiểm tra lại voucher, cập nhật đơn và ghi nhận lượt dùng. |
 
-Các API trong bảng là tên đề xuất cho backend. Bản demo đang dùng hàm TypeScript gọi trực tiếp và chỉ mô phỏng một lượt xử lý trong trình duyệt. Backend cần kiểm tra quyền, trạng thái đơn, hạn dùng và cập nhật lượt dùng nguyên tử để xử lý nhiều khách đồng thời.
+Khi tích hợp voucher, xem dữ liệu gửi và yêu cầu phân quyền trong [README backend](../backend/README.md).

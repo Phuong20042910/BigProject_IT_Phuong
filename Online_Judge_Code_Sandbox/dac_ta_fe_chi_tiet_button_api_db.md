@@ -9,6 +9,30 @@
 
 ---
 
+## Trạng thái tích hợp trong repo
+
+Mặc định frontend dùng màn hình demo và dữ liệu mock. Để bật màn hình gọi API, tạo `frontend/.env.local` và khởi động lại Next.js sau khi sửa cấu hình.
+
+```dotenv
+NEXT_PUBLIC_API_URL=http://localhost:3001
+NEXT_PUBLIC_DEMO_MODE=false
+```
+
+Khởi động PostgreSQL và backend, áp dụng migration theo [hướng dẫn backend](backend/README.md), sau đó chạy `npm run dev` trong `backend` và `frontend` ở hai terminal. Nếu đổi origin frontend, cấu hình `CORS_ORIGINS` ở backend. Base URL FE chỉ gồm host và port vì lớp gọi API đã thêm `/api/v1`. Bỏ cấu hình `NEXT_PUBLIC_DEMO_MODE=false` để quay về demo.
+
+| Luồng | Màn hình và kết nối đã triển khai |
+| --- | --- |
+| 1 · Tổ chức và xác thực | `/login` tải tổ chức, đăng ký và đăng nhập. Phiên lưu theo tab, gọi `/auth/me`, làm mới token khi gặp 401, đổi tenant và đăng xuất. |
+| 2 · Ngân hàng và duyệt đề | `/problems`, `/setter`, `/review` dùng danh sách và chi tiết thật. Form nối tạo/sửa đề, thêm/xóa subtask, xem/thêm/sửa/xóa test, kiểm chuẩn, gửi duyệt, duyệt hoặc từ chối và công bố. API quản trị chi tiết kiểm tra đề thuộc tenant của tài khoản. |
+| 3 · Chạy thử | IDE luyện tập nối `POST /judge/run` cho mẫu hoặc input nhập tay, hiển thị trạng thái, stdout và thông tin so khớp. |
+| 4 · Nộp chính thức | IDE kỳ thi nối `POST /submissions` với `contestId` và đường đọc `GET /contests/:id/submissions/:submissionId`. Phản hồi hiện tại là `{ id, contestId, problemId, judgment }`. Nộp chính thức trong luyện tập và lịch sử toàn bộ bài nộp chưa có endpoint tương ứng. |
+| 5 · Kỳ thi | `/contests` nối tạo/sửa nháp và bộ đề, lên lịch, đăng ký, vào thi, lấy đề theo mã A–Z, lấy BXH công khai/nội bộ, chốt kết quả và thử lại bài lỗi hệ thống cho TA. FE dùng giờ máy chủ khi hiển thị đếm ngược; BE quyết định hạn nộp và freeze. |
+| 6–8 · Vận hành mở rộng | Bulk rejudge, proctoring, quét đạo văn, AI Tutor và hồ sơ/CSV vẫn thao tác được trong demo. Các tính năng này chưa có API nghiệp vụ để chuyển sang chế độ live. |
+
+Các bảng từ phần dưới mô tả thiết kế nghiệp vụ. Khi tích hợp, đối chiếu đường dẫn, quyền và payload đã triển khai trong [API Luồng 5](backend/README.md#api-luồng-5--kỳ-thi).
+
+---
+
 ## Phần 1: Tổng hợp những chỗ FE đang còn thiếu cần bổ sung
 
 1. **Chế độ Multi-Tenant trên FE [Mở rộng]:**

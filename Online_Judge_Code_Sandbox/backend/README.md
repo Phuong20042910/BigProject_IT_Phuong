@@ -2,6 +2,36 @@
 
 NestJS + TypeScript + PostgreSQL + Prisma + Docker Sandbox Runner.
 
+## Migration Database
+
+Database mới chạy `npm exec -- prisma migrate deploy` rồi `npm run prisma:generate` với `DATABASE_URL` đã cấu hình.
+
+Sau merge, giữ lịch migration bắt đầu tại `20261208022243_init`. Migration `20261212000100_contest_lifecycle` bổ sung mốc vào thi, chốt kết quả, lịch sử verdict và snapshot. Các bảng phác thảo Luồng 6–8 thuộc lịch thử nghiệm cũ.
+
+Nếu database đã chạy baseline thử nghiệm `20261211000100_baseline` hoặc được tạo bằng `db push`, hãy đối chiếu schema và dùng database mới hoặc lập kế hoạch chuyển dữ liệu trước khi deploy. Merge không thay đổi database đang chạy.
+
+## API Luồng 5 · Kỳ thi
+
+Các route dưới đây có prefix `/api/v1`. Dùng Bearer token có tenant hiện hành. PS quản lý bản nháp do mình tạo, TA quản lý kỳ thi trong tenant, CT đăng ký và PR có thể xem BXH nội bộ trong tenant.
+
+| Method | Route | Hành vi |
+| --- | --- | --- |
+| POST | `/admin/contests` | Tạo `DRAFT`. Body có `title`, `startsAt`, `endsAt`, `scoringType` và tùy chọn `description`, `problemIds`, `freezeMinutes`, `wrongPenaltyMinutes`, `proctoring`, `codePlayback`. Thời gian ISO 8601 kèm múi giờ. |
+| PUT | `/admin/contests/:id` | Sửa lịch và cấu hình khi còn nháp. Giữ danh sách bài nếu bỏ qua `problemIds`. |
+| PUT | `/admin/contests/:id/problems` | Thay danh sách `{ "problemIds": [...] }` và cấp mã A–Z theo thứ tự. Chấp nhận đề đã công bố, thuộc tenant hoặc công khai toàn hệ thống. |
+| POST | `/admin/contests/:id/schedule` | Lên lịch kỳ nháp có đề hợp lệ và giờ mở trong tương lai. |
+| GET | `/contests`, `/contests/:id` | Xem danh sách và chi tiết trong tenant. Kỳ nháp chỉ hiện cho người có quyền quản lý. |
+| POST | `/contests/:id/register` | Đăng ký trước giờ mở. Gọi lại trả lượt đăng ký hiện có. |
+| GET | `/contests/:id/enter` | Vào thi sau khi đăng ký, ghi thời điểm vào lần đầu và trả `serverTime`. |
+| GET | `/contests/:id/problems/:code` | Xem đề và test mẫu của kỳ đang mở. |
+| POST | `/submissions` | Nộp bằng `contestId`, `problemId`, `language`, `sourceCode`. Chấm đồng bộ qua Docker và trả verdict, điểm subtask, thời gian/bộ nhớ. Test ẩn và đầu ra từ test ẩn giữ nội bộ. |
+| GET | `/contests/:id/submissions/:submissionId` | Xem trạng thái chấm mới nhất của bài nộp thuộc tài khoản hiện tại. |
+| GET | `/contests/:id/leaderboard?internal=true` | BXH công khai mặc định. Người có quyền xem nội bộ có thể bật `internal` để xem điểm mới nhất trong thời gian freeze. |
+| POST | `/admin/contests/:id/submissions/:submissionId/retry` | TA thử chấm lại một bài lỗi hệ thống hoặc một lượt bị gián đoạn quá 30 phút. |
+| POST | `/admin/contests/:id/finalize` | TA công bố sau giờ kết thúc khi mọi lượt nộp có kết quả hợp lệ. Lưu bảng điểm và snapshot chính thức trong cùng transaction. Gọi lại trả trạng thái đã công bố. |
+
+Trạng thái `RUNNING`, `FROZEN` và `ENDED` được xác định theo giờ máy chủ lúc gọi API. Trong freeze, thí sinh vẫn nộp đến `endsAt`; bảng công khai dùng snapshot từ các lượt nộp và verdict đã có tại mốc freeze. ACM tính số bài AC và thời gian phạt từ lần AC đầu, bỏ CE khỏi số lần sai. IOI cộng điểm tốt nhất của từng subtask qua các lượt nộp. Chấm chính thức yêu cầu `SANDBOX_MODE=docker`. Bản này xử lý chấm đồng bộ, mỗi thí sinh có tối đa một lượt chưa có verdict trong kỳ và TA có đường khôi phục lỗi hệ thống.
+
 ## Phạm vi đã triển khai
 
 ### Luồng 1 — Tenant, Xác thực & Phân quyền (Multi-Tenant RBAC)

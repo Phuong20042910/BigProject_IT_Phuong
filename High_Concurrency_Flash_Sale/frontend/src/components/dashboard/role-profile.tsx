@@ -47,18 +47,23 @@ function ProfileDetails({ user }: { user: UserSession }) {
   const router = useRouter();
   const { updateProfileName, logoutUser } = useFlash();
   const [name, setName] = useState(user.fullName);
+  const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
   const profile = ROLE_PROFILE[user.role];
 
-  function handleSave(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving) return;
     const value = name.trim();
     if (!value) {
       setMessage({ text: "Nhập tên hiển thị của bạn.", error: true });
       return;
     }
-    if (!updateProfileName(value)) {
-      setMessage({ text: "Trình duyệt chưa lưu được thay đổi. Hãy thử lại.", error: true });
+    setSaving(true);
+    const saved = await updateProfileName(value);
+    setSaving(false);
+    if (!saved) {
+      setMessage({ text: "Chưa lưu được thay đổi. Hãy thử lại.", error: true });
       return;
     }
     setName(value);
@@ -93,12 +98,13 @@ function ProfileDetails({ user }: { user: UserSession }) {
                 value={name}
                 onChange={(event) => { setName(event.target.value); setMessage(null); }}
                 required
+                disabled={saving}
                 maxLength={100}
                 autoComplete="name"
                 className="mt-1.5 block min-h-11 w-full rounded-xl border border-line bg-bg px-3 text-base font-normal text-fg"
               />
             </label>
-            <button type="submit" disabled={name.trim() === user.fullName} className="min-h-11 w-full rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-55 sm:w-auto">
+            <button type="submit" disabled={saving || name.trim() === user.fullName} className="min-h-11 w-full rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white disabled:opacity-55 sm:w-auto">
               Lưu thay đổi
             </button>
             {message && <p role={message.error ? "alert" : "status"} className={message.error ? "text-sm text-danger" : "text-sm text-success"}>{message.text}</p>}

@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+@media (prefers-reduced-motion: no-preference) {
+  .auth-enter {
+    animation: auth-enter 220ms ease-out both;
+  }
+
+  @keyframes auth-enter {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
 :root {
   color-scheme: light;
   --mobile-nav-height: 4rem;
@@ -201,15 +212,6 @@ body {
   }
 }
 
-@keyframes barber-stripes {
-  0% {
-    background-position: 0 0;
-  }
-  100% {
-    background-position: 28px 0;
-  }
-}
-
 @keyframes float-y {
   0%, 100% {
     transform: translateY(0px) rotate(0deg);
@@ -322,7 +324,7 @@ body {
   overflow: hidden;
 }
 
-.btn-shimmer::after {
+.btn-shimmer:is(:hover, :focus-visible):not(:disabled)::after {
   content: "";
   position: absolute;
   top: 0;
@@ -335,11 +337,11 @@ body {
     rgba(255, 255, 255, 0.12),
     transparent
   );
-  animation: shimmer-sweep 2.8s ease-in-out infinite;
+  animation: shimmer-sweep 0.8s ease-in-out both;
   pointer-events: none;
 }
 
-/* Hot Stock Progress Bar with Moving Diagonal Stripes */
+/* Hot Stock Progress Bar */
 .stock-bar-hot {
   background-image:
     linear-gradient(
@@ -354,7 +356,6 @@ body {
     ),
     linear-gradient(90deg, #9a3412, #c2410c);
   background-size: 28px 28px, 100% 100%;
-  animation: barber-stripes 0.85s linear infinite;
 }
 
 /* Holographic Foil Effect for VIP Tickets */
@@ -404,10 +405,6 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hero-slide-image {
-    transition: opacity 420ms ease-in-out;
-  }
-
   .hero-slide-marker,
   .motion-press {
     transition: transform 180ms ease-out, background-color 180ms ease-out, color 180ms ease-out, border-color 180ms ease-out;
@@ -488,7 +485,7 @@ body {
   .animate-radar,
   .animate-packet,
   .holo-foil,
-  .btn-shimmer::after,
+  .btn-shimmer:is(:hover, :focus-visible):not(:disabled)::after,
   .stock-bar-hot,
   .animate-pulse,
   .animate-spin {

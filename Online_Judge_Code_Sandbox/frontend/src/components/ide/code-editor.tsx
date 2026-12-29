@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import type { BeforeMount, OnMount } from "@monaco-editor/react";
 import { Code2 } from "lucide-react";
-import { useToast } from "@/components/ui/toast";
 
 const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
   ssr: false,
@@ -20,22 +19,14 @@ export interface IdeCodeEditorProps {
   language: string;
   value: string;
   onChange: (nextValue: string) => void;
-  contestMode: boolean;
+  onLargePaste?: (lines: number) => void;
+  readOnly?: boolean;
 }
 
-export function IdeCodeEditor({ language, value, onChange, contestMode }: IdeCodeEditorProps) {
-  const { toast } = useToast();
-  const contestModeRef = useRef(contestMode);
-  const toastRef = useRef(toast);
+export function IdeCodeEditor({ language, value, onChange, onLargePaste, readOnly }: IdeCodeEditorProps) {
+  const onPasteRef = useRef(onLargePaste);
   const pasteDisposableRef = useRef<{ dispose: () => void } | null>(null);
-
-  useEffect(() => {
-    contestModeRef.current = contestMode;
-  }, [contestMode]);
-
-  useEffect(() => {
-    toastRef.current = toast;
-  }, [toast]);
+  useEffect(() => { onPasteRef.current = onLargePaste; }, [onLargePaste]);
 
   useEffect(() => {
     return () => {
@@ -73,13 +64,7 @@ export function IdeCodeEditor({ language, value, onChange, contestMode }: IdeCod
     pasteDisposableRef.current?.dispose();
     pasteDisposableRef.current = editor.onDidPaste((e) => {
       const pastedLines = e.range.endLineNumber - e.range.startLineNumber + 1;
-      if (contestModeRef.current && pastedLines >= 8) {
-        toastRef.current({
-          title: "LARGE_PASTE: phát hiện dán nhiều dòng code — đã gửi cảnh báo tới Giám thị",
-          description: `Phát hiện dán ${pastedLines} dòng liên tiếp (dòng ${e.range.startLineNumber}–${e.range.endLineNumber}) trong chế độ đang thi.`,
-          tone: "danger",
-        });
-      }
+      if (pastedLines >= 8) onPasteRef.current?.(pastedLines);
     });
   };
 
@@ -93,7 +78,20 @@ export function IdeCodeEditor({ language, value, onChange, contestMode }: IdeCod
         beforeMount={handleBeforeMount}
         onMount={handleMount}
         onChange={(v) => onChange(v ?? "")}
+        loading={<textarea
+          className="h-full w-full resize-none bg-[#0f1922] p-4 font-mono text-sm text-slate-100"
+          aria-label="Mã nguồn"
+          spellCheck={false}
+          readOnly={readOnly}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onPaste={(event) => {
+            const lines = event.clipboardData.getData("text").split("\n").length;
+            if (lines >= 8) onLargePaste?.(lines);
+          }}
+        />}
         options={{
+          readOnly,
           fontSize: 13.5,
           minimap: { enabled: false },
           scrollBeyondLastLine: false,

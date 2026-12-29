@@ -22,17 +22,19 @@ export default function WaitingRoomPage() {
   const [simulating, setSimulating] = useState(true);
   const [myPosition, setMyPosition] = useState(3420);
   const initialPos = 4500;
+  const queueMoving = simulating && myPosition > 0;
 
   useEffect(() => {
-    if (!simulating) return;
+    if (!queueMoving) return;
     const t = setInterval(() => {
+      if (document.hidden) return;
       setMyPosition((prev) => {
         if (prev <= 0) return 0;
         return Math.max(0, prev - Math.floor(210 + Math.random() * 160));
       });
     }, 800);
     return () => clearInterval(t);
-  }, [simulating]);
+  }, [queueMoving]);
 
   const progress = Math.min(100, Math.round(((initialPos - myPosition) / initialPos) * 100));
 
@@ -50,7 +52,7 @@ export default function WaitingRoomPage() {
               <img
                 src="/images/waiting-room-mascot.jpg"
                 alt="Virtual Waiting Room Mascot"
-                className="animate-float h-72 w-72 rounded-3xl object-cover shadow-2xl shadow-cyan-500/30 ring-2 ring-cyan-400/50 sm:h-80 sm:w-80"
+                className={cn("h-72 w-72 rounded-3xl object-cover shadow-2xl shadow-cyan-500/30 ring-2 ring-cyan-400/50 sm:h-80 sm:w-80", queueMoving && "animate-float")}
               />
               <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-gradient-to-r from-cyan-400 to-emerald-400 px-4 py-1.5 font-mono text-xs font-black text-slate-950 shadow-xl">
                 REDIS ZSET SCORE = {Date.now()}

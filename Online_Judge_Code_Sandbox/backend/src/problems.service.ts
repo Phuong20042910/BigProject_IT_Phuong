@@ -106,9 +106,7 @@ export class ProblemsService {
   async listPublic(filters: ProblemListFilters, user?: AuthUser) {
     const where: Prisma.ProblemWhereInput = {
       status: ProblemStatus.PUBLISHED,
-      OR: user?.tenantId
-        ? [{ visibility: ProblemVisibility.GLOBAL_PUBLIC }, { tenantId: user.tenantId }]
-        : [{ visibility: ProblemVisibility.GLOBAL_PUBLIC }, { tenantId: null }],
+      OR: this.practiceVisibility(user),
     };
 
     if (filters.difficulty) where.difficulty = filters.difficulty;
@@ -191,16 +189,20 @@ export class ProblemsService {
     });
   }
 
-  async getPublic(id: string) {
+  private practiceVisibility(user?: AuthUser): Prisma.ProblemWhereInput[] {
+    return [
+      { visibility: ProblemVisibility.GLOBAL_PUBLIC },
+      ...(user?.tenantId ? [{ visibility: ProblemVisibility.TENANT_PRIVATE, tenantId: user.tenantId }] : []),
+    ];
+  }
+
+  async getPublic(id: string, user?: AuthUser) {
     const [problem, hiddenTestCount] = await Promise.all([
       this.db.problem.findFirst({
         where: {
           id,
           status: ProblemStatus.PUBLISHED,
-          OR: [
-            { visibility: ProblemVisibility.GLOBAL_PUBLIC },
-            { tenantId: null },
-          ],
+          OR: this.practiceVisibility(user),
         },
         include: {
           author: { select: { id: true, fullName: true } },

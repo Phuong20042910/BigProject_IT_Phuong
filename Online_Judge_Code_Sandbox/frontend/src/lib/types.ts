@@ -97,6 +97,7 @@ export interface ProblemListItem {
 }
 
 export interface AdminProblemListItem extends Omit<ProblemListItem, "author"> {
+  visibility: ProblemVisibility;
   timeLimitMs: number;
   memoryLimitMb: number;
   allowedLanguages: string[];

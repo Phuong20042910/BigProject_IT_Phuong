@@ -10,7 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ProblemStatus, Role, TestVisibility } from '@prisma/client';
+import { ProblemStatus, ProblemVisibility, Role, TestVisibility } from '@prisma/client';
 import { CurrentUser } from '../auth/auth.decorators';
 import { OptionalJwtAuthGuard } from '../auth/auth.guards';
 import type { AuthenticatedRequest, AuthUser } from '../auth/auth.types';
@@ -63,6 +63,14 @@ export class JudgeController {
     const isPrivileged =
       Boolean(user?.isSuperAdmin) ||
       Boolean(user?.roles.some((r) => r === Role.PS || r === Role.PR || r === Role.TA || r === Role.SA));
+
+    const ownsTenantProblem = Boolean(user?.tenantId && user.tenantId === problem.tenantId);
+    if (problem.visibility === ProblemVisibility.CONTEST_ONLY && !(isPrivileged && ownsTenantProblem)) {
+      throw new NotFoundException('Problem not found');
+    }
+    if (problem.visibility === ProblemVisibility.TENANT_PRIVATE && !ownsTenantProblem) {
+      throw new NotFoundException('Problem not found');
+    }
 
     if (problem.status !== ProblemStatus.PUBLISHED && !isPrivileged) {
       throw new ForbiddenException('Problem is not published');

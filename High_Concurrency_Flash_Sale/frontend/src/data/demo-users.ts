@@ -1,0 +1,48 @@
+import type { UserProfile } from "@/lib/types";
+
+export const DEMO_USERS: UserProfile[] = [
+  {
+    id: "usr_vip_01",
+    role: "VIP_BUYER",
+    fullName: "Nguyễn Minh Phương",
+    email: "phuong.nguyen@flashstage.vn",
+    phone: "0988686888",
+    phoneVerified: true,
+    ekycVerified: true,
+    trustScore: 99,
+    memberTier: "DIAMOND HUNTER",
+  },
+  {
+    id: "usr_new_02",
+    role: "UNVERIFIED_BUYER",
+    fullName: "Trần Hải Đăng (Tài khoản mới)",
+    email: "haidang.guest@gmail.com",
+    phone: "Chưa liên kết SĐT",
+    phoneVerified: false,
+    ekycVerified: false,
+    trustScore: 62,
+    memberTier: "NEW MEMBER",
+  },
+  {
+    id: "usr_staff_03",
+    role: "GATE_STAFF",
+    fullName: "Lê Quốc Khánh — Soát Vé Cổng A1",
+    email: "gate.a1@flashstage.vn",
+    phone: "0912345678",
+    phoneVerified: true,
+    ekycVerified: true,
+    trustScore: 100,
+    memberTier: "GATE OPERATOR",
+  },
+  {
+    id: "usr_admin_04",
+    role: "EVENT_ADMIN",
+    fullName: "Phạm Hoàng Long — SRE & Event Admin",
+    email: "sre.admin@flashstage.vn",
+    phone: "0909999888",
+    phoneVerified: true,
+    ekycVerified: true,
+    trustScore: 100,
+    memberTier: "SRE ARCHITECT",
+  },
+];

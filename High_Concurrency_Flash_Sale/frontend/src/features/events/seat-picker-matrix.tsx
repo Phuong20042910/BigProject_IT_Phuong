@@ -1,6 +1,6 @@
 "use client";
 
-import { Lock } from "lucide-react";
+import { Check, Lock, Minus } from "lucide-react";
 import { TicketZone } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -69,34 +69,41 @@ export function SeatPickerMatrix({
                   const seatLabel = `${zone.code} · Hàng ${row}-${numStr}`;
                   const isPicked = selectedSeats.includes(seatLabel);
                   const state = getSeatState(rIdx, col);
+                  let seatDescription = seatLabel;
+                  if (!isPicked && state === "SOLD") {
+                    seatDescription = `${seatLabel} (Đã bán)`;
+                  }
+                  if (!isPicked && state === "TTL_HOLD") {
+                    seatDescription = `${seatLabel} (Đang có người giữ chỗ 10p)`;
+                  }
 
                   return (
                     <button
                       key={seatLabel}
                       type="button"
                       disabled={state !== "AVAILABLE" && !isPicked}
+                      aria-pressed={state === "AVAILABLE" || isPicked ? isPicked : undefined}
+                      aria-label={seatDescription}
                       onClick={() => onToggleSeat(seatLabel)}
-                      title={
-                        state === "SOLD"
-                          ? `${seatLabel} (Đã bán)`
-                          : state === "TTL_HOLD"
-                          ? `${seatLabel} (Đang có người giữ chỗ 10p)`
-                          : seatLabel
-                      }
+                      title={seatDescription}
                       className={cn(
                         "relative flex size-8 items-center justify-center rounded-t-xl rounded-b-md font-mono text-[10px] font-bold transition-all",
                         col === 5 && "mr-3",
                         isPicked
                           ? "scale-110 bg-gradient-to-br from-emerald-400 to-cyan-400 text-slate-950 shadow-lg shadow-emerald-500/40 ring-2 ring-white"
                           : state === "SOLD"
-                          ? "cursor-not-allowed bg-rose-950/60 text-rose-400/45 ring-1 ring-rose-500/20"
+                          ? "cursor-not-allowed bg-rose-950/60 text-rose-200 ring-1 ring-rose-500/30"
                           : state === "TTL_HOLD"
                           ? "cursor-not-allowed bg-amber-500/25 text-amber-300 ring-1 ring-amber-400/40 animate-pulse"
                           : "bg-white/12 text-white hover:scale-105 hover:bg-fuchsia-500/45 ring-1 ring-white/20"
                       )}
                     >
-                      {state === "TTL_HOLD" && !isPicked ? (
-                        <Lock className="size-3" />
+                      {isPicked ? (
+                        <Check aria-hidden="true" className="size-3.5" />
+                      ) : state === "SOLD" ? (
+                        <Minus aria-hidden="true" className="size-3.5" />
+                      ) : state === "TTL_HOLD" ? (
+                        <Lock aria-hidden="true" className="size-3" />
                       ) : (
                         numStr
                       )}
@@ -119,15 +126,15 @@ export function SeatPickerMatrix({
           Ghế trống
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-gradient-to-br from-emerald-400 to-cyan-400" />
+          <Check aria-hidden="true" className="size-3 rounded-sm bg-emerald-400 text-slate-950" />
           Đang chọn
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-amber-500/40 ring-1 ring-amber-400" />
+          <Lock aria-hidden="true" className="size-3 rounded-sm bg-amber-500/25 text-amber-300" />
           Khách khác đang giữ 10p (TTL)
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="size-3 rounded-sm bg-rose-950/80 ring-1 ring-rose-500/30" />
+          <Minus aria-hidden="true" className="size-3 rounded-sm bg-rose-950/80 text-rose-200" />
           Đã bán
         </span>
       </div>

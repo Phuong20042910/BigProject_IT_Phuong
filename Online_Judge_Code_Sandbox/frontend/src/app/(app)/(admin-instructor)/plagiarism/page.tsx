@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { APP_ENV } from "@/lib/config/env";
+import { LiveScreen } from "@/components/live/live-workspace";
+
+
+import { useMemo, useState } from "react";
 import { Check, Dna, Flame, Loader2, RefreshCw, SlidersHorizontal } from "lucide-react";
 import { RoleGuard } from "@/components/layout/role-guard";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +18,9 @@ import {
   PLAGIARISM_CONTESTANTS,
   PLAGIARISM_MATRIX,
 } from "@/lib/mock/admin-data";
+import { useApp } from "@/context/app-context";
+import { phaseAt, useMockContests, useMockNow, useMockRecord } from "@/lib/mock/contest-session";
+import { getProblem } from "@/lib/mock/problems";
 import { cn } from "@/lib/utils";
 
 const PIPELINE_STEPS = [
@@ -24,30 +31,51 @@ const PIPELINE_STEPS = [
 ] as const;
 
 export default function PlagiarismPage() {
+  return <DemoPage />;
+}
+
+function DemoPage() {
+  const { tenant } = useApp();
+  const { contests } = useMockContests(tenant.slug);
+  const now = useMockNow();
+  const [selected, setSelected] = useState("olympic-week-3");
+  const eligible = contests.map((contest) => phaseAt(contest, now)).filter((contest) => ["ENDED", "FINALIZED"].includes(contest.status));
+  const contest = eligible.find((item) => item.id === selected);
+  return <RoleGuard roles={["PR", "TA"]}>
+    <label className="mb-4 block">Kỳ thi đã kết thúc <select value={contest?.id ?? ""} onChange={(event) => setSelected(event.target.value)}>
+      <option value="">Chọn kỳ thi</option>
+      {eligible.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+    </select></label>
+    {contest && <ScanWorkspace key={tenant.slug + contest.id} keyId={tenant.slug + ":" + contest.id}
+      problems={contest.problemIds} sample={contest.id === "olympic-week-3"} />}
+  </RoleGuard>;
+}
+
+function ScanWorkspace({ keyId, problems, sample }: { keyId: string; problems: string[]; sample: boolean }) {
+  const [scope, setScope] = useState("");
+  return <>
+    <label className="mb-4 block">Phạm vi <select value={scope} onChange={(event) => setScope(event.target.value)}>
+      <option value="">Toàn kỳ thi</option>
+      {problems.map((id) => <option key={id} value={id}>{getProblem(id)?.title ?? id}</option>)}
+    </select></label>
+    <Scan key={scope} scopeKey={keyId + ":" + scope} sample={sample && (!scope || scope === problems[0])} />
+  </>;
+}
+
+function Scan({ scopeKey, sample }: { scopeKey: string; sample: boolean }) {
   const { toast } = useToast();
 
-  const [threshold, setThreshold] = useState<number>(85);
+  const [threshold, updateThreshold] = useMockRecord("scan-threshold:" + scopeKey, 85);
+  const setThreshold = (value: number) => updateThreshold(() => value);
   const [selectedPair, setSelectedPair] = useState<[number, number]>([0, 1]); // Nam - Hùng (96%)
-  const [scanStage, setScanStage] = useState<number | null>(null);
-  const [verdicts, setVerdicts] = useState<Record<string, PairVerdict>>({});
+  const [verdicts, setVerdicts] = useMockRecord<Record<string, PairVerdict>>("scan-review:" + scopeKey, {});
+  const [job, setJob] = useMockRecord<{ id: string; completeAt: number } | null>("scan:" + scopeKey, null);
+  const now = useMockNow();
+  const complete = Boolean(job && now >= job.completeAt);
 
-  // Mô phỏng 4 bước pipeline khi bấm "Quét lại toàn bộ kỳ thi"
-  useEffect(() => {
-    if (scanStage === null) return;
-    const timer = setTimeout(() => {
-      if (scanStage < PIPELINE_STEPS.length - 1) {
-        setScanStage(scanStage + 1);
-      } else {
-        setScanStage(null);
-        toast({
-          tone: "success",
-          title: "Hoàn tất quét AST & Winnowing toàn kỳ thi",
-          description: "Đã phân tích 618 bài nộp AC trong 1,84 giây — phát hiện 2 cặp vượt ngưỡng 85%.",
-        });
-      }
-    }, 650);
-    return () => clearTimeout(timer);
-  }, [scanStage, toast]);
+  const scanStage = job && !complete
+    ? Math.max(0, Math.min(PIPELINE_STEPS.length - 1, Math.floor((now - job.completeAt + 2600) / 650)))
+    : null;
 
   // Danh sách các cặp nghi vấn có độ tương đồng >= threshold
   const flaggedPairs = useMemo(() => {
@@ -87,7 +115,7 @@ export default function PlagiarismPage() {
   };
 
   return (
-    <RoleGuard roles={["PR", "TA"]}>
+    <>
       <PageHeader
         eyebrow="Post-Contest Integrity · Tree-sitter + Winnowing"
         title="Quét đạo văn mã nguồn bằng AST & Winnowing"
@@ -96,18 +124,27 @@ export default function PlagiarismPage() {
           <Button
             variant="primary"
             disabled={scanStage !== null}
-            onClick={() => setScanStage(0)}
+            onClick={() => {
+              setJob(() => ({ id: crypto.randomUUID(), completeAt: Date.now() + 2600 }));
+            }}
           >
             {scanStage !== null ? (
               <Loader2 className="animate-spin" />
             ) : (
               <RefreshCw />
             )}
-            🔍 Quét lại toàn bộ kỳ thi
+            Quét đạo văn
           </Button>
         }
       />
 
+      <label className="mb-4 block">Ngưỡng tương đồng {threshold}%
+        <input className="ml-2" type="range" min={50} max={100} value={threshold}
+          onChange={(event) => setThreshold(Number(event.target.value))} />
+      </label>
+      {job && !complete && <p role="status">Đang quét · {job.id}</p>}
+      {complete && !sample && <p role="status">Không có cặp tương đồng trong dữ liệu mẫu của phạm vi này.</p>}
+      {job && <>
       {/* Thanh tiến trình 4 bước Pipeline AST */}
       <Card className="mb-6">
         <CardBody className="py-3.5">
@@ -155,7 +192,9 @@ export default function PlagiarismPage() {
           </div>
         </CardBody>
       </Card>
+      </>}
 
+      {(sample && complete) && <>
       {/* Hàng trên: Ngưỡng lọc + Danh sách cặp bị gắn cờ & Ma trận tương đồng đối xứng 6x6 */}
       <div className="mb-6 grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Bộ lọc ngưỡng & Cặp vượt ngưỡng */}
@@ -380,6 +419,8 @@ export default function PlagiarismPage() {
           });
         }}
       />
-    </RoleGuard>
+      </>}
+    </>
+
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { qaAvailable } from "@/lib/environment";
+
 import { useRouter } from "next/navigation";
 import {
   AlertOctagon,
@@ -154,14 +156,14 @@ export function HuntFlowModal() {
                   <ShieldCheck className="size-5" />
                   Xác Nhận Người Thật & Vào Hàng Chờ
                 </button>
-                <button
+                {qaAvailable && <button
                   onClick={() => completeAntiBotChallenge(true)}
                   className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-xs font-bold text-danger hover:bg-rose-500/20"
                   title="Dùng để demo kịch bản Bot bị chặn HTTP 403 khi bảo vệ đồ án"
                 >
                   <Bot className="size-4" />
                   Test Giả Lập Bot (403)
-                </button>
+                </button>}
               </div>
             </div>
           )}

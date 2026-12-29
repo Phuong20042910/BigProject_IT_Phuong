@@ -1,5 +1,8 @@
 "use client";
 
+import { demoOnly } from "@/lib/backend-api";
+import { notFound } from "next/navigation";
+
 import { useState } from "react";
 import {
   Ban,
@@ -47,6 +50,11 @@ const CLUSTER_NODES = [
 ];
 
 export default function AdminWebhooksAndClusterPage() {
+  if (!demoOnly) notFound();
+  return <DemoPage />;
+}
+
+function DemoPage() {
   const {
     webhookLogs,
     replayWebhookLog,
@@ -74,12 +82,12 @@ export default function AdminWebhooksAndClusterPage() {
             <div key={n.name} className="festival-card rounded-2xl p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <Server className="size-4 text-cyan-400" />
-                <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-emerald-400">
+                <span className="rounded-full bg-success/10 px-2 py-0.5 font-mono text-[10px] font-bold text-success">
                   {n.status} · {n.latency}
                 </span>
               </div>
               <div className="font-display text-sm font-black text-fg">{n.name}</div>
-              <div className="text-[11px] text-violet-400 font-semibold">{n.role}</div>
+              <div className="text-[11px] font-semibold text-muted">{n.role}</div>
               <div className="font-mono text-[11px] text-muted">{n.metric}</div>
             </div>
           ))}

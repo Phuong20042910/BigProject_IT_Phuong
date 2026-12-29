@@ -1,5 +1,8 @@
 "use client";
 
+import { demoOnly } from "@/lib/backend-api";
+import { notFound } from "next/navigation";
+
 import {
   AlertTriangle,
   CheckCircle2,
@@ -13,6 +16,11 @@ import { useFlash } from "@/context/flash-context";
 import { cn, formatVND } from "@/lib/utils";
 
 export default function ReconciliationPage() {
+  if (!demoOnly) notFound();
+  return <DemoPage />;
+}
+
+function DemoPage() {
   const { orphans, reconcileOrphanTransactions } = useFlash();
 
   const unresolvedCount = orphans.filter(

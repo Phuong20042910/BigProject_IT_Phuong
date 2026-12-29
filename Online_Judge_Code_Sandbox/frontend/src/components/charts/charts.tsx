@@ -158,10 +158,7 @@ export function RadarChart({
               stroke="var(--card)"
               strokeWidth={1.6}
             >
-              <title>
-                {a.label}: {a.value}/100
-                {typeof a.benchmark === "number" ? ` (${benchmarkLabel}: ${a.benchmark})` : ""}
-              </title>
+              <title>{`${a.label}: ${a.value}/100${typeof a.benchmark === "number" ? ` (${benchmarkLabel}: ${a.benchmark})` : ""}`}</title>
             </circle>
           );
         })}
@@ -589,10 +586,7 @@ export function BarChart({
                 stroke={isCurrent ? "var(--fg)" : "none"}
                 strokeWidth={isCurrent ? 1 : 0}
               >
-                <title>
-                  {d.label}: {d.value} {unit}
-                  {d.note ? ` (${d.note})` : ""}
-                </title>
+                <title>{`${d.label}: ${d.value} ${unit}${d.note ? ` (${d.note})` : ""}`}</title>
               </rect>
 
               {showLabel && (

@@ -134,6 +134,11 @@ export const PROBLEMS: Problem[] = [
     constraints: "n, q ≤ 2·10⁵",
     samples: [{ input: "5 3\n1 2 3 4 5\n2 1 3\n1 2 4 10\n2 1 5", output: "6\n45" }],
     hiddenTestCount: 25,
+    subtasks: [
+      { id: 1, constraint: "n, q ≤ 100", tests: "#1–#5", points: 20 },
+      { id: 2, constraint: "n, q ≤ 5.000", tests: "#6–#15", points: 30 },
+      { id: 3, constraint: "Toàn bộ ràng buộc", tests: "#16–#25", points: 50 },
+    ],
   },
   {
     id: "P007",
@@ -180,4 +185,3 @@ export const PROBLEMS: Problem[] = [
 export function getProblem(idOrSlug: string) {
   return PROBLEMS.find((p) => p.id === idOrSlug || p.slug === idOrSlug);
 }
-

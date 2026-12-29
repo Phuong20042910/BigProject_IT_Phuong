@@ -23,12 +23,24 @@ import { CUSTOMER_REVIEWS, FLASH_TIME_SLOTS, HERO_SLIDES } from "@/data/mock-dat
 import { FlashSlotId } from "@/lib/types";
 import { cn, formatNumber, formatVND } from "@/lib/utils";
 
+import { LivePromotions } from "@/features/vouchers/live-promotions";
 import { VoucherStrip } from "@/features/vouchers/voucher-strip";
+import { demoOnly } from "@/lib/backend-api";
+import { FeaturedEvents } from "@/features/events/featured-events";
 
-export default function HomePage() {
-  const { events, deals, telemetry, simulationMode, startHuntFlow, toggleFeatureDegradation } = useFlash();
-  const [slideIdx, setSlideIdx] = useState(0);
-  const [selectedSlot, setSelectedSlot] = useState<FlashSlotId>("SLOT_00");
+const storefrontSlides = [
+  {
+    id: "events",
+    badge: "Lịch sự kiện Việt Nam",
+    title: "Tìm sự kiện sắp diễn ra",
+    subtitle: "Xem lịch, địa điểm và thông tin tham dự từ nguồn công bố chính thức.",
+    ctaText: "Xem lịch sự kiện",
+    ctaHref: "/events",
+    image: "/images/hero-ticket-illustration.jpg",
+  },
+];
+
+function SaleCountdown() {
   const [secondsLeft, setSecondsLeft] = useState(6138);
 
   useEffect(() => {
@@ -41,7 +53,15 @@ export default function HomePage() {
   const saleCountdown = [Math.floor(secondsLeft / 3600), Math.floor(secondsLeft / 60) % 60, secondsLeft % 60]
     .map((value) => String(value).padStart(2, "0"))
     .join(":");
-  const activeSlide = HERO_SLIDES[slideIdx];
+  return <span className="ml-1 font-mono font-bold tabular-nums">{saleCountdown}</span>;
+}
+
+export default function HomePage() {
+  const { events, deals, telemetry, simulationMode, startHuntFlow, toggleFeatureDegradation } = useFlash();
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [selectedSlot, setSelectedSlot] = useState<FlashSlotId>("SLOT_00");
+  const slides = demoOnly ? HERO_SLIDES : storefrontSlides;
+  const activeSlide = slides[slideIdx];
   const slotDeals = deals.filter((d) =>
     selectedSlot === "SLOT_00" ? d.slotId === "SLOT_00" : d.slotId === selectedSlot || d.slotId === "SLOT_00"
   );
@@ -69,8 +89,8 @@ export default function HomePage() {
                 </Link>
               </div>
             </div>
-            <div role="group" aria-label="Chọn nội dung nổi bật" className="mt-6 flex items-center gap-1">
-              {HERO_SLIDES.map((slide, index) => (
+            {slides.length > 1 && <div role="group" aria-label="Chọn nội dung nổi bật" className="mt-6 flex items-center gap-1">
+              {slides.map((slide, index) => (
                 <button
                   key={slide.id}
                   type="button"
@@ -82,34 +102,32 @@ export default function HomePage() {
                   <span className={cn("hero-slide-marker h-1.5 w-6 rounded-full", index === slideIdx ? "bg-blue-300" : "scale-x-50 bg-white/40")} />
                 </button>
               ))}
-            </div>
+            </div>}
           </div>
           <div className="relative aspect-[16/9] min-h-0 bg-slate-800 lg:aspect-auto">
-            {HERO_SLIDES.map((slide, index) => (
-              <img
-                key={slide.id}
-                src={slide.image}
-                alt=""
-                loading={index === 0 ? "eager" : "lazy"}
-                decoding="async"
-                onError={(event) => {
-                  if (!event.currentTarget.src.endsWith("/images/hero-ticket-illustration.jpg")) {
-                    event.currentTarget.src = "/images/hero-ticket-illustration.jpg";
-                  }
-                }}
-                className={cn("hero-slide-image pointer-events-none absolute inset-0 size-full object-cover", index === slideIdx ? "opacity-100" : "opacity-0")}
-              />
-            ))}
+            <img
+              key={activeSlide.id}
+              src={activeSlide.image}
+              alt=""
+              fetchPriority={slideIdx === 0 ? "high" : undefined}
+              decoding="async"
+              onError={(event) => {
+                if (!event.currentTarget.src.endsWith("/images/hero-ticket-illustration.jpg")) {
+                  event.currentTarget.src = "/images/hero-ticket-illustration.jpg";
+                }
+              }}
+              className="pointer-events-none absolute inset-0 size-full object-cover"
+            />
           </div>
         </div>
       </section>
 
-      <VoucherStrip />
+      {demoOnly ? <VoucherStrip /> : <LivePromotions title="Voucher đang áp dụng" compact />}
 
       {/* =====================================================================
           2. GOLDEN HOUR SUPER FLASH SALE ARENA (Shopee / Lazada High-Energy Style)
          ===================================================================== */}
-      <section className="mx-auto max-w-7xl px-4">
+      {demoOnly && <section className="mx-auto max-w-7xl px-4">
         <div className="overflow-hidden rounded-3xl border border-line bg-surface p-5 shadow-sm sm:p-8">
           {/* Colorful Flame Header */}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-5">
@@ -130,7 +148,7 @@ export default function HomePage() {
             </div>
 
             <span className="rounded-lg bg-sale/8 px-3 py-2 text-xs font-medium text-offer">
-              Kết thúc sau <span className="ml-1 font-mono font-bold tabular-nums">{saleCountdown}</span>
+              Kết thúc sau <SaleCountdown />
             </span>
             <Link
               href="/flash-sale"
@@ -201,6 +219,8 @@ export default function HomePage() {
                     <img
                       src={deal.image}
                       alt={deal.title}
+                      loading="lazy"
+                      decoding="async"
                       className="h-full w-full storefront-motion-image object-cover"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent" />
@@ -296,12 +316,9 @@ export default function HomePage() {
             })}
           </div>
         </div>
-      </section>
+      </section>}
 
-      {/* =====================================================================
-          3. BLOCKBUSTER CONCERT & LIVE TICKETING SHOWCASE
-         ===================================================================== */}
-      <section className="mx-auto max-w-7xl px-4 space-y-6">
+      {demoOnly ? <section className="mx-auto max-w-7xl px-4 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-accent/10 px-3 py-1 text-xs font-extrabold text-accent ring-1 ring-accent/20">
@@ -339,6 +356,8 @@ export default function HomePage() {
                   <img
                     src={evt.bannerImage}
                     alt={evt.title}
+                    loading="lazy"
+                    decoding="async"
                     className="h-full w-full storefront-motion-image object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0b061a] via-[#0b061a]/35 to-transparent" />
@@ -445,12 +464,12 @@ export default function HomePage() {
             );
           })}
         </div>
-      </section>
+      </section> : <FeaturedEvents />}
 
       {/* =====================================================================
           4. FAIRNESS & HIGH-CONCURRENCY ARCHITECTURE SHOWCASE FOR BUYERS
          ===================================================================== */}
-      <section className="mx-auto max-w-7xl px-4">
+      {demoOnly && <section className="mx-auto max-w-7xl px-4">
         <div className="grid gap-4 rounded-3xl border border-line bg-bg-secondary p-6 sm:p-8 md:grid-cols-4">
           {[
             {
@@ -491,12 +510,12 @@ export default function HomePage() {
             );
           })}
         </div>
-      </section>
+      </section>}
 
       {/* =====================================================================
           5. CUSTOMER REVIEWS & RECOMMENDATIONS (Section 5.7 Graceful Degradation Aware!)
          ===================================================================== */}
-      <section className="mx-auto max-w-7xl px-4">
+      {demoOnly && <section className="mx-auto max-w-7xl px-4">
         {telemetry.featureDegradationActive ? (
           <div className="rounded-3xl border border-amber-400/40 bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-rose-500/15 p-6 sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-4">
@@ -573,7 +592,7 @@ export default function HomePage() {
             </div>
           </div>
         )}
-      </section>
+      </section>}
     </div>
   );
 }

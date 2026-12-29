@@ -724,7 +724,7 @@ export function IdeWorkspace({ problem, contest }: { problem: ProblemDetailData;
               language={getLanguageMonaco(language)}
               value={code}
               onChange={handleCodeChange}
-              contestMode={mode === "contest"}
+              readOnly={isContestExpired}
             />
 
             {/* Dark Editor Footer */}

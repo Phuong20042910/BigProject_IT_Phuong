@@ -5,10 +5,14 @@
 
 # next.js
 /.next/
+/.next-test/
 /out/
 
 # production
-/build
+/build/
+/coverage/
+/playwright-report/
+/test-results/
 
 # misc
 .DS_Store
@@ -20,7 +24,9 @@ yarn-debug.log*
 yarn-error.log*
 
 # env
-.env*
+/.env
+/.env.*
+!/.env.example
 
 # typescript
 *.tsbuildinfo

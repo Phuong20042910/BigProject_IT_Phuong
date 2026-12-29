@@ -80,7 +80,7 @@ export function JudgeConsole({
   execution,
   onAskAiTutor,
 }: {
-  problem: Problem;
+  problem: Pick<Problem, "samples" | "hiddenTestCount" | "scoringType">;
   activeTab: ConsoleTab;
   onTabChange: (tab: ConsoleTab) => void;
   selectedSampleIdx: number; // -1 = Custom Input
@@ -88,7 +88,7 @@ export function JudgeConsole({
   customInput: string;
   onCustomInputChange: (val: string) => void;
   execution: JudgeExecutionState;
-  onAskAiTutor: () => void;
+  onAskAiTutor?: () => void;
 }) {
   const activeSample = selectedSampleIdx >= 0 ? problem.samples[selectedSampleIdx] : undefined;
   const [selectedResultCase, setSelectedResultCase] = useState(0);
@@ -363,7 +363,7 @@ export function JudgeConsole({
                           {formatNumber(execution.memoryKb)} KB
                         </span>
                       )}
-                      {execution.finalVerdict !== "AC" && (
+                      {execution.finalVerdict !== "AC" && onAskAiTutor && (
                         <Button size="sm" variant="primary" onClick={onAskAiTutor}>
                           <Sparkles className="size-3.5" />
                           Hỏi AI Tutor về lỗi này
